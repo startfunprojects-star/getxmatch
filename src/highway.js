@@ -100,6 +100,7 @@ function byId(id) {
 // viewer (see eligible()); the viewer's own posts and admin-pinned posts
 // always are. Pinned posts stay on top; the rest are ordered by score.
 const CANDIDATES = 500;
+const OWN_FRESH_MS = 24 * 60 * 60 * 1000; // own posts this recent stay on top
 const MIN_SHARED_INTERESTS = 5;
 
 const STOPWORDS = new Set(['and', 'the', 'for', 'with', 'general', 'other']);
@@ -274,8 +275,14 @@ function recommend(viewerId, hidden) {
     scored.push(r);
   }
   pinned.sort((a, b) => (a.pin_rank || 99) - (b.pin_rank || 99) || b.created_at - a.created_at);
-  scored.sort((a, b) => b._score - a._score || b.created_at - a.created_at);
-  return pinned.concat(scored.slice(0, MAX_POSTS));
+  // The viewer's own posts from the last OWN_FRESH_MS come right after the
+  // pinned ones, newest first — otherwise a post they just made could rank
+  // below older, well-liked posts and look as if it never went up.
+  const fresh = scored.filter((r) => r.user_id === viewerId && now - r.created_at < OWN_FRESH_MS)
+    .sort((a, b) => b.created_at - a.created_at || b.id - a.id);
+  const rest = scored.filter((r) => !fresh.includes(r))
+    .sort((a, b) => b._score - a._score || b.created_at - a.created_at);
+  return pinned.concat(fresh, rest).slice(0, pinned.length + MAX_POSTS);
 }
 
 // Whether a new post by `authorId` belongs on `viewerId`'s Highway (used for
