@@ -10,6 +10,11 @@ fs.mkdirSync(config.uploadsDir, { recursive: true });
 
 // Uses Node's built-in SQLite (Node 22.5+) — no native build step required.
 const db = new DatabaseSync(config.dbPath);
+// Wait (up to 15 s) for another connection's write lock instead of failing at
+// once with "database is locked". Without this, any write — a Highway post, a
+// message, a profile save — failed whenever another process (a second server,
+// scripts/nsfw-scan.js, a backup) happened to be writing to the same file.
+db.exec('PRAGMA busy_timeout = 15000;');
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 
