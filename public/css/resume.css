@@ -45,9 +45,12 @@ html, body { margin: 0; }
 
 /* header */
 .rs-header { display: flex; align-items: flex-start; gap: 18pt; padding-bottom: 9pt; border-bottom: 1.2pt solid var(--rs-accent); margin-bottom: 4pt; }
-.rs-header.has-photo { flex-direction: row-reverse; }
+/* getxmatch profile QR code (always shown) */
+.rs-qr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2pt; width: 62pt; text-decoration: none; }
+.rs-qr-svg { display: block; width: 62pt; height: 62pt; }
+.rs-qr span { font-size: 6.5pt; color: var(--rs-grey); white-space: nowrap; letter-spacing: .02em; }
 .rs-id { flex: 1; min-width: 0; }
-.rs-photo { width: 78pt; height: 78pt; object-fit: cover; border-radius: 4pt; flex: none; }
+.rs-photo { width: 78pt; height: 78pt; object-fit: cover; border-radius: 4pt; flex: none; margin-left: -4pt; }
 .resume h1 { margin: 0; font-size: 24pt; line-height: 1.1; font-weight: 700; letter-spacing: .01em; color: var(--rs-ink); }
 .rs-font-sans h1 { font-size: 22pt; letter-spacing: 0; }
 .rs-headline { margin-top: 3pt; font-size: 12.5pt; color: var(--rs-accent); }

@@ -82,6 +82,7 @@
   let data = null;      // the resume being edited
   let opts = null;      // server options (levels, accents, titles)
   let photo = null;     // photo URL
+  let profileUrl = '';  // getxmatch profile link (always on the resume)
   let root = null;      // editor element
   let saveTimer = null;
   let saving = null;    // in-flight save promise
@@ -291,6 +292,7 @@
             <input type="url" data-k="personal.links.${i}.url" value="${esc(l.url)}" placeholder="https://…" aria-label="Link URL">
             <button type="button" class="rz-icon danger" data-rmlink="${i}" title="Remove link" aria-label="Remove link">✕</button></div>`).join('')}</div>
         ${(p.links || []).length < 6 ? '<button type="button" class="ghost small rz-add" id="rzAddLink">＋ Add another link</button>' : ''}
+        <p class="hint rz-gx-note">🔳 Your getxmatch profile QR code and link${profileUrl ? ` (<b>${esc(profileUrl.replace(/^https?:\/\//, ''))}</b>)` : ''} are always printed on your resume.</p>
         <div class="rz-personal">
           <label class="rz-check"><input type="checkbox" data-k="personal.showPersonal" id="rzShowPersonal"${p.showPersonal ? ' checked' : ''}> Include personal details (date of birth, nationality)</label>
           <p class="hint">Off by default — expected in some countries (e.g. parts of Europe, the Middle East, South Asia) but best left out in the US, UK, Canada and Australia.</p>
@@ -553,7 +555,7 @@
     main.innerHTML = '<div class="empty-main">Loading your resume…</div>';
     let r;
     try { r = await window.api.get('/api/resume'); } catch (e) { main.innerHTML = `<div class="empty-main">${esc(e.message)}</div>`; return; }
-    data = r.resume; opts = r.options; photo = r.photo; dirty = false;
+    data = r.resume; opts = r.options; photo = r.photo; profileUrl = r.profileUrl || ''; dirty = false;
     if (!r.saved) { dirty = true; } // first visit: save the prefill so the preview shows it
     root = el(`<div class="rz" id="rz">
       <div class="rz-bar">

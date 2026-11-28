@@ -380,30 +380,58 @@ const HTML_SECTIONS = {
       </div>`).join('')}</div>`),
 };
 
+/* ---------------------------------------------------------------------------
+   getxmatch profile QR code + link — on every resume, always (not optional).
+   `profile` = { url, username }: url is the member's public profile link
+   (config.publicUrl + /u/<username>), the same link /qr/u/<username>.png
+   encodes. Drawn as vectors so it stays sharp in print and in the PDF.
+--------------------------------------------------------------------------- */
+const QR_QUIET = 2; // modules of white margin (the box around it adds more)
+function qrMatrix(url) {
+  const qr = require('qrcode').create(url, { errorCorrectionLevel: 'M' });
+  return { n: qr.modules.size, on: (r, c) => !!qr.modules.get(r, c) };
+}
+function qrSvg(url) {
+  const { n, on } = qrMatrix(url);
+  const size = n + QR_QUIET * 2;
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (on(r, c)) d += `M${c + QR_QUIET} ${r + QR_QUIET}h1v1h-1z`;
+  }
+  return `<svg class="rs-qr-svg" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="QR code for my getxmatch profile"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+function profileLinkText(profile) {
+  return prettyUrl(profile.url);
+}
+
 // The resume itself (<article>), without the page around it.
-function articleHtml(d, photoUrl) {
+function articleHtml(d, photoUrl, profile) {
   const p = d.personal;
-  const contacts = contactItems(p).map((c) => `<span>${link(c.text, c.href)}</span>`).join('');
+  const items = contactItems(p);
+  if (profile) items.push({ text: `getxmatch: ${profileLinkText(profile)}`, href: profile.url, cls: 'rs-gx-link' });
+  const contacts = items.map((c) => `<span${c.cls ? ` class="${c.cls}"` : ''}>${link(c.text, c.href)}</span>`).join('');
   const personal = personalItems(p);
   const showPhoto = photoUrl && p.showPhoto;
+  const qr = profile ? `<a class="rs-qr" href="${esc(profile.url)}" title="My getxmatch profile">${qrSvg(profile.url)}<span>getxmatch profile</span></a>` : '';
   const sections = sectionsToRender(d).map((k) =>
     `<section class="rs-section rs-${k}"><h2>${esc(SECTION_TITLES[k])}</h2>${HTML_SECTIONS[k](d)}</section>`).join('');
   return `<article class="resume rs-font-${d.style.font} rs-paper-${d.style.paper.toLowerCase()}" style="--rs-accent:${ACCENTS[d.style.accent]}">
-    <header class="rs-header${showPhoto ? ' has-photo' : ''}">
-      ${showPhoto ? `<img class="rs-photo" src="${esc(photoUrl)}" alt="">` : ''}
+    <header class="rs-header">
       <div class="rs-id">
         <h1>${esc(p.fullName || 'Your Name')}</h1>
         ${p.headline ? `<div class="rs-headline">${esc(p.headline)}</div>` : ''}
         ${contacts ? `<div class="rs-contact"><div>${contacts}</div></div>` : ''}
         ${personal.length ? `<div class="rs-contact rs-personal"><div>${personal.map((t) => `<span>${esc(t)}</span>`).join('')}</div></div>` : ''}
       </div>
+      ${qr}
+      ${showPhoto ? `<img class="rs-photo" src="${esc(photoUrl)}" alt="">` : ''}
     </header>
     ${sections || '<p class="rs-empty">Your resume is empty — add your experience, education and skills in the editor.</p>'}
   </article>`;
 }
 
 // Full standalone page. mode: 'page' (toolbar), 'embed' (editor preview).
-function toHtml(d, photoUrl, { mode = 'page', autoPrint = false } = {}) {
+function toHtml(d, photoUrl, { mode = 'page', autoPrint = false, profile = null } = {}) {
   const name = d.personal.fullName || 'Resume';
   const title = `${name} — Resume`;
   const page = d.style.paper === 'Letter' ? 'letter' : 'A4';
@@ -426,7 +454,7 @@ function toHtml(d, photoUrl, { mode = 'page', autoPrint = false } = {}) {
 </head>
 <body class="rs-body rs-mode-${mode}"${autoPrint ? ' data-autoprint="1"' : ''}>
 ${toolbar}
-<main class="rs-sheet-wrap">${articleHtml(d, photoUrl)}</main>
+<main class="rs-sheet-wrap">${articleHtml(d, photoUrl, profile)}</main>
 ${mode === 'page' ? '<script src="/js/resume-print.js"></script>' : ''}
 </body>
 </html>`;
@@ -475,7 +503,7 @@ function hexToRgb(h) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-async function toPdf(d, photoPath) {
+async function toPdf(d, photoPath, { profile = null } = {}) {
   const PDFDocument = require('pdfkit');
   const sharp = require('sharp');
   const size = d.style.paper === 'Letter' ? 'LETTER' : 'A4';
@@ -517,13 +545,34 @@ async function toPdf(d, photoPath) {
   }
   const top = doc.y;
   const photoSize = 78;
-  const textW = photoBuf ? W - photoSize - 18 : W;
+  const qrSize = 62;
+  let rightW = 0; // width taken on the right by the QR code and photo
   if (photoBuf) {
     doc.save();
     doc.roundedRect(left + W - photoSize, top, photoSize, photoSize, 4).clip();
     doc.image(photoBuf, left + W - photoSize, top, { width: photoSize, height: photoSize });
     doc.restore();
+    rightW = photoSize + 14;
   }
+  let qrBottom = 0;
+  if (profile) {
+    // The member's getxmatch profile QR code, drawn module by module.
+    const { n, on } = qrMatrix(profile.url);
+    const x0 = left + W - rightW - qrSize;
+    const m = qrSize / (n + QR_QUIET * 2);
+    doc.save();
+    doc.rect(x0, top, qrSize, qrSize).fill('#ffffff');
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) if (on(r, c)) doc.rect(x0 + (c + QR_QUIET) * m, top + (r + QR_QUIET) * m, m + 0.05, m + 0.05);
+    }
+    doc.fill('#111111');
+    doc.restore();
+    doc.link(x0, top, qrSize, qrSize, profile.url);
+    doc.font('R').fontSize(6.5).fillColor(grey).text('getxmatch profile', x0 - 6, top + qrSize + 2, { width: qrSize + 12, align: 'center', lineBreak: false });
+    qrBottom = top + qrSize + 11;
+    rightW += qrSize + 16;
+  }
+  const textW = W - rightW;
   doc.font('B').fontSize(SZ.name).fillColor(ink).text(T(p.fullName || 'Your Name'), left, top, { width: textW, characterSpacing: serif ? 0.2 : 0 });
   if (p.headline) {
     doc.moveDown(0.1);
@@ -555,13 +604,14 @@ async function toPdf(d, photoPath) {
     doc.y = y + lineH;
   };
   const contacts = contactItems(p);
+  if (profile) contacts.push({ text: `getxmatch: ${profileLinkText(profile)}`, href: profile.url });
   if (contacts.length) {
     doc.y += 5;
     flow(contacts.map((c) => ({ text: c.text, link: c.href, color: grey })), left, textW, '   |   ', SZ.small);
   }
   const personal = personalItems(p);
   if (personal.length) flow(personal.map((t) => ({ text: t, color: grey })), left, textW, '   |   ', SZ.small);
-  doc.y = Math.max(doc.y, photoBuf ? top + photoSize : 0) + 8;
+  doc.y = Math.max(doc.y, photoBuf ? top + photoSize : 0, qrBottom) + 8;
   doc.moveTo(left, doc.y).lineTo(left + W, doc.y).lineWidth(1.2).strokeColor(accent).stroke();
   doc.y += 4;
 

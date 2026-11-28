@@ -33,6 +33,12 @@ function removeUpload(filename) {
   fs.promises.unlink(path.join(config.uploadsDir, path.basename(filename))).catch(() => {});
 }
 
+// The member's public getxmatch profile link — always printed on the resume,
+// with its QR code (the same link /qr/u/<username>.png encodes).
+function profileOf(user) {
+  return { username: user.username, url: `${config.publicUrl}/u/${encodeURIComponent(user.username)}` };
+}
+
 function payload(user) {
   const r = resume.load(user.id);
   return {
@@ -40,6 +46,7 @@ function payload(user) {
     photo: resume.photoUrl(r.photo),
     updatedAt: r.updatedAt,
     saved: r.exists,
+    profileUrl: profileOf(user).url,
     options: {
       skillLevels: resume.SKILL_LEVELS, languageLevels: resume.LANGUAGE_LEVELS,
       languageLabels: resume.LANGUAGE_LABELS, accents: resume.ACCENTS, sections: resume.SECTION_TITLES,
@@ -91,7 +98,7 @@ api.get('/pdf', requireAuth, async (req, res, next) => {
   try {
     const r = resume.load(req.user.id);
     const d = r.exists ? r.data : resume.prefill(req.user);
-    const doc = await resume.toPdf(d, r.photo ? resume.photoPath(r.photo) : null);
+    const doc = await resume.toPdf(d, r.photo ? resume.photoPath(r.photo) : null, { profile: profileOf(req.user) });
     const name = fileName(d);
     res.set({
       'Content-Type': 'application/pdf',
@@ -117,6 +124,7 @@ pages.get('/print', (req, res) => {
   res.type('html').send(resume.toHtml(d, resume.photoUrl(r.photo), {
     mode: req.query.embed ? 'embed' : 'page',
     autoPrint: !!req.query.print,
+    profile: profileOf(user),
   }));
 });
 

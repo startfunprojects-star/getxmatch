@@ -2733,3 +2733,4 @@ a.button-link:hover { filter: brightness(1.05); text-decoration: none; }
   .rz-switch em { display: none; }
   .rz-photo-row { flex-direction: column; }
 }
+.rz-gx-note { margin: 12px 0 0; font-size: 12.5px; }
