@@ -7005,6 +7005,7 @@
             </section>
           </div>
           <div class="pro-col-side">
+            ${isMe ? '<section class="card rz-card" id="pvResume"></section>' : ''}
             <section class="card pro-qr-card">
               <h3 class="card-title">🔳 Profile QR code</h3>
               <a class="pro-qr-link" href="/u/${encodeURIComponent(profile.username)}" target="_blank" rel="noopener" title="Open ${esc(profile.displayName || profile.username)}’s profile link">
@@ -7474,6 +7475,8 @@
     });
     const editBtn = view.querySelector('#pvEdit');
     if (editBtn) editBtn.addEventListener('click', () => renderProfileEditor(false));
+    // My Resume (public/js/resume.js): owner-only card + editor.
+    if (isMe && window.gxResume) window.gxResume.mountCard(view.querySelector('#pvResume'), { onBack: () => showProfile(username) });
 
     // Shareable profile link. Anyone who opens it lands on this member's
     // profile; signing up is required before they can do anything.

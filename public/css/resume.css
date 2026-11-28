@@ -1,0 +1,106 @@
+/* ==========================================================================
+   My Resume — the printed resume (src/resume.js renders the markup).
+   Classic, single-column, ATS-friendly: real text, standard headings, no
+   tables, columns or icons in the body. Sizes are in points so the screen
+   view, the printout and the PDF match. Used by /resume/print and by the
+   editor's live preview (?embed=1).
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+.rs-body { background: #e9e7e2; color: #1a1a1a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rs-mode-embed { background: transparent; }
+
+/* ---- toolbar (screen only) ---- */
+.rs-toolbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px);
+  border-bottom: 1px solid #d9d5cc; font: 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.rs-tb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #555; font-weight: 600; }
+.rs-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid #cfc9bd; background: #fff; color: #1d2433; font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; text-decoration: none;
+}
+.rs-btn:hover { background: #f3f1ec; }
+.rs-btn.primary { background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
+.rs-btn.primary:hover { background: #18304f; }
+.rs-btn.ghost { border-color: transparent; background: transparent; }
+
+/* ---- the sheet ---- */
+.rs-sheet-wrap { padding: 28px 16px 60px; }
+.rs-mode-embed .rs-sheet-wrap { padding: 0; }
+.resume {
+  --rs-accent: #1f3a5f;
+  --rs-ink: #1a1a1a;
+  --rs-grey: #555;
+  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 15mm 17mm 16mm;
+  background: #fff; color: var(--rs-ink); box-shadow: 0 2px 4px rgba(0,0,0,.06), 0 14px 40px rgba(0,0,0,.14);
+  font-size: 10.5pt; line-height: 1.38; text-rendering: optimizeLegibility; font-kerning: normal; hyphens: manual;
+}
+.resume.rs-paper-letter { width: 8.5in; min-height: 11in; }
+.rs-mode-embed .resume { box-shadow: none; }
+.resume.rs-font-serif { font-family: "Times New Roman", Times, "Liberation Serif", Tinos, Cambria, Georgia, serif; font-variant-numeric: lining-nums; }
+.resume.rs-font-sans { font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; font-size: 10pt; }
+.resume a { color: inherit; text-decoration: none; }
+
+/* header */
+.rs-header { display: flex; align-items: flex-start; gap: 18pt; padding-bottom: 9pt; border-bottom: 1.2pt solid var(--rs-accent); margin-bottom: 4pt; }
+.rs-header.has-photo { flex-direction: row-reverse; }
+.rs-id { flex: 1; min-width: 0; }
+.rs-photo { width: 78pt; height: 78pt; object-fit: cover; border-radius: 4pt; flex: none; }
+.resume h1 { margin: 0; font-size: 24pt; line-height: 1.1; font-weight: 700; letter-spacing: .01em; color: var(--rs-ink); }
+.rs-font-sans h1 { font-size: 22pt; letter-spacing: 0; }
+.rs-headline { margin-top: 3pt; font-size: 12.5pt; color: var(--rs-accent); }
+/* Contact line: items separated by "|", wrapping as whole items. Each item
+   carries its separator in front; the inner row is pulled left by one
+   separator width and clipped, so no line starts or ends with a "|". */
+.rs-contact { margin-top: 6pt; font-size: 9.5pt; color: var(--rs-grey); overflow: hidden; }
+.rs-contact > div { display: flex; flex-wrap: wrap; row-gap: 2pt; margin-left: -15pt; }
+.rs-contact span { white-space: nowrap; }
+.rs-contact span::before { content: '|'; display: inline-block; width: 15pt; text-align: center; color: #b3b3b3; }
+.rs-contact.rs-personal { margin-top: 2pt; }
+
+/* sections */
+.rs-section { margin-top: 12pt; }
+.rs-section h2 {
+  margin: 0 0 5pt; padding-bottom: 2pt; border-bottom: .5pt solid var(--rs-accent);
+  font-size: 11pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--rs-accent);
+  break-after: avoid; page-break-after: avoid;
+}
+.rs-font-sans .rs-section h2 { font-size: 10pt; }
+.rs-section p { margin: 0; }
+.rs-summary { text-align: justify; }
+.rs-entry { margin-top: 6pt; break-inside: avoid; page-break-inside: avoid; }
+.rs-entry:first-of-type { margin-top: 2pt; }
+.rs-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
+.rs-title { font-weight: 700; font-size: 1.04em; }
+.rs-role { font-weight: 400; }
+.rs-date, .rs-meta { flex: none; font-size: 9.5pt; color: var(--rs-grey); white-space: nowrap; }
+.rs-subrow { font-style: italic; color: var(--rs-grey); }
+.rs-sub { min-width: 0; }
+.rs-meta { font-style: italic; }
+.rs-small { font-size: 9.5pt; color: var(--rs-grey); margin-top: 1pt; }
+.rs-small a, .rs-sub a { color: var(--rs-accent); }
+.rs-desc { margin-top: 2pt !important; }
+.rs-bullets { margin: 3pt 0 0; padding-left: 14pt; }
+.rs-bullets li { margin: 1.5pt 0; padding-left: 2pt; }
+.rs-bullets li::marker { color: var(--rs-ink); }
+.rs-lines p + p { margin-top: 2pt; }
+.rs-inline .rs-sep { color: #999; margin: 0 3pt; white-space: pre; }
+.rs-refs { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt 20pt; }
+.rs-ref { break-inside: avoid; }
+.rs-empty { margin-top: 24pt; color: #888; font-style: italic; text-align: center; }
+
+@media screen and (max-width: 840px) {
+  .rs-mode-page .rs-sheet-wrap { padding: 12px 0 40px; overflow-x: auto; }
+  .rs-tb-title { display: none; }
+}
+
+/* ---- print: only the resume ---- */
+@media print {
+  .rs-body { background: #fff; }
+  .rs-toolbar { display: none !important; }
+  .rs-sheet-wrap { padding: 0 !important; }
+  .resume { width: auto !important; min-height: 0 !important; margin: 0; padding: 0; box-shadow: none; }
+  .resume a[href^="http"] { color: inherit; }
+}

@@ -6,6 +6,10 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 
+# Unicode TrueType fonts for the "My Resume" PDF download (src/resume.js);
+# without them the PDF falls back to Latin-only built-in fonts.
+RUN apk add --no-cache font-liberation font-dejavu
+
 # Install production dependencies first (better layer caching).
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force

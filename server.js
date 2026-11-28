@@ -90,6 +90,8 @@ app.use('/api/blogs', require('./src/routes/blogs')); // member blogs: write, se
 app.use('/api/suggestions', require('./src/routes/suggestions')); // members send ideas to the admin
 app.use('/api/account', require('./src/routes/account')); // settings: password, email, data download, delete, parent controls
 app.use('/api/push', require('./src/routes/push')); // installed app: push subscriptions + icon badge count
+const resumeRoutes = require('./src/routes/resume');
+app.use('/api/resume', resumeRoutes.api); // My Resume: owner-only editor data, photo, PDF download
 require('./src/referrals').backfill(); // every member gets a fixed referral code
 require('./src/news').start(); // fetch interest-based news for Recent Activity
 require('./src/alerts').start(); // fetch keyword alerts for Recent Activity
@@ -116,6 +118,10 @@ app.get(/^\/m(\/.*)?$/, matchPreview.pageRoute);
 
 // Parent / guardian controls for members under 18 (token links from emails).
 app.use('/guardian', require('./src/routes/guardian'));
+
+// My Resume print view (/resume/print): a standalone page without protect.js,
+// so the owner can print it even while printing is restricted elsewhere.
+app.use('/resume', resumeRoutes.pages);
 
 // Public, server-rendered, crawlable pages + sitemap.xml + robots.txt. Mounted
 // before static/SPA so `/` gets injected canonical+OG meta and /quizzes, /polls,

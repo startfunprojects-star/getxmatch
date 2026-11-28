@@ -27,6 +27,7 @@ const FILE_COLUMNS = [
   ['highway_media', 'filename'],
   ['activity_posts', 'image'],
   ['blogs', 'cover'],
+  ['resumes', 'photo'],
 ];
 
 function safeAll(sql, ...args) {
@@ -44,6 +45,7 @@ function uploadsOf(userId) {
   safeAll('SELECT m.filename FROM highway_media m JOIN highway_posts p ON p.id = m.post_id WHERE p.user_id = ?', userId)
     .forEach((r) => add(r.filename));
   safeAll('SELECT image FROM activity_posts WHERE user_id = ?', userId).forEach((r) => add(r.image));
+  safeAll('SELECT photo FROM resumes WHERE user_id = ?', userId).forEach((r) => add(r.photo));
   safeAll('SELECT cover, body FROM blogs WHERE user_id = ?', userId).forEach((r) => {
     add(r.cover);
     for (const m of String(r.body || '').matchAll(BLOG_IMAGE)) add(m[1]);
@@ -137,6 +139,13 @@ async function writeExport(userId, out) {
   }));
 
   const me = rankedUsers().find((r) => r.id === userId) || null;
+  const resumeRow = safeAll('SELECT data, updated_at FROM resumes WHERE user_id = ?', userId)[0];
+  if (resumeRow) {
+    let data = {};
+    try { data = JSON.parse(resumeRow.data); } catch (_e) { /* keep empty */ }
+    await zip.add('resume.json', json({ ...data, updatedAt: iso(resumeRow.updated_at) }));
+  }
+
   await zip.add('points.json', json(me));
 
   const friendRows = safeAll('SELECT * FROM friendships WHERE requester_id = ? OR addressee_id = ?', userId, userId);
