@@ -272,7 +272,7 @@ function renderUserText(text) {
     last = m.index + url.length;
     const yt = youtubeId(url);
     if (yt) {
-      embeds.push(`<iframe class="hw-embed" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt)}" title="YouTube video" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`);
+      embeds.push(`<iframe class="hw-embed" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt)}" title="YouTube video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`);
     } else if (/\.(jpe?g|png|gif|webp|bmp|svg)(\?|#|$)/i.test(url)) {
       embeds.push(`<a href="${escAttr(url)}" target="_blank" rel="noopener"><img class="hw-media-img" src="${escAttr(url)}" alt="" loading="lazy" /></a>`);
     } else if (/\.(mp4|webm|ogg|mov|m4v)(\?|#|$)/i.test(url)) {

@@ -49,6 +49,10 @@ app.use(
       },
     },
     crossOriginResourcePolicy: { policy: 'same-origin' },
+    // YouTube refuses to play embeds that arrive without a Referer (player
+    // "Error 153"), and helmet's default is no-referrer. This sends other sites
+    // only our origin (https://getxmatch.com), never page paths or queries.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
 

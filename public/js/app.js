@@ -2810,6 +2810,8 @@
       const f = document.createElement('iframe');
       f.className = 'msg-embed';
       f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(yt);
+      // YouTube needs a Referer to play the embed (else "Error 153").
+      f.referrerPolicy = 'strict-origin-when-cross-origin';
       f.setAttribute('allow', 'accelerometer; encrypted-media; picture-in-picture');
       f.setAttribute('allowfullscreen', '');
       f.loading = 'lazy';
@@ -9377,7 +9379,7 @@
       if (!url) return;
       const m = String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{6,20})/);
       if (!m) return alert('That doesn’t look like a YouTube link.');
-      insertHtml(`<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}" title="YouTube video" allowfullscreen></iframe><p><br></p>`);
+      insertHtml(`<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}" title="YouTube video" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p><br></p>`);
     });
     toolbar.querySelector('[data-act="table"]').addEventListener('click', () => {
       const cell = '<td><br></td>';
