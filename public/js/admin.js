@@ -394,6 +394,7 @@
     ['referrals', 'Referrals'],
     ['screenshots', 'Screenshots'],
     ['leaderboard', 'Leaderboard'],
+    ['orgs', 'Organizations'],
     ['suggestions', 'Suggestions'],
   ];
 
@@ -445,6 +446,7 @@
     if (tab === 'highway') return renderHighwayTab();
     if (tab === 'seo') return renderSeoTab();
     if (tab === 'leaderboard') return renderLeaderboardTab();
+    if (tab === 'orgs') return renderOrgsTab();
     if (tab === 'referrals') return renderReferralsTab();
     if (tab === 'screenshots') return renderScreenshotsTab();
     if (tab === 'suggestions') return renderSuggestionsTab();
@@ -2437,6 +2439,227 @@
         </tr>`));
     });
     if (pager) box.querySelector('#lbPager').appendChild(pager);
+  }
+
+  /* ---- Organizations tab: colleges / universities / companies with their own
+     subdomain dashboard and private leaderboard (src/orgs.js) ---- */
+  let orgData = null;
+
+  async function renderOrgsTab() {
+    const host = tabHost();
+    host.innerHTML = '<div class="admin-card"><h2>Organizations</h2><p class="count">Loading…</p></div>';
+    try { orgData = await api.get('/api/admin/orgs'); }
+    catch (e) { if (e.status === 401) return renderLogin(true); host.innerHTML = `<div class="admin-card"><p class="msg error">${esc(e.message)}</p></div>`; return; }
+    paintOrgs();
+  }
+
+  function orgKindLabel(k) { return { college: 'College', university: 'University', company: 'Company' }[k] || k; }
+
+  function paintOrgs() {
+    const host = tabHost();
+    const list = orgData.orgs;
+    host.innerHTML = `
+      <div class="admin-card">
+        <h2>Organizations <span class="count">(${list.length})</span></h2>
+        <p class="count">Add a college, university or company to give it a private leaderboard dashboard on its own subdomain
+          (<code>name.${esc(orgData.baseDomain)}</code>). Members join it by typing the organization's <b>member code</b> in
+          Edit profile (only they can see it). The organization's staff sign up on the subdomain with the <b>signup key</b> shown here — send it to them.</p>
+        <button class="primary small" id="orgAdd">+ Add organization</button>
+      </div>
+      <div id="orgEditor"></div>
+      <div class="admin-card">
+        <div class="table-scroll"><table class="users"><thead><tr>
+          <th>Organization</th><th>Dashboard</th><th>Member code</th><th>Signup key</th><th>Members</th><th>Staff</th><th>Status</th><th></th>
+        </tr></thead><tbody id="orgRows"></tbody></table></div>
+        <div id="orgPager"></div>
+      </div>`;
+    host.querySelector('#orgAdd').addEventListener('click', () => renderOrgEditor(null));
+    const rows = host.querySelector('#orgRows');
+    if (!list.length) { rows.innerHTML = '<tr><td colspan="8" class="count">No organizations yet. Add the first one above.</td></tr>'; return; }
+    const { slice, pager } = pageFor('orgs', list, paintOrgs);
+    slice.forEach((o) => {
+      const tr = el(`
+        <tr>
+          <td><strong>${esc(o.name)}</strong><div class="pill">${esc(orgKindLabel(o.kind))}</div></td>
+          <td><a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl.replace(/^https?:\/\//, ''))}</a>
+              <div class="pill"><a href="${esc(o.fallbackUrl)}" target="_blank" rel="noopener">fallback link</a></div></td>
+          <td><code>${esc(o.memberCode)}</code></td>
+          <td><code>${esc(o.signupKey)}</code></td>
+          <td>${o.members}</td>
+          <td>${o.clients} / ${o.maxClients}</td>
+          <td>${o.active ? '<span class="pill">Active</span>' : '<span class="pill danger-pill">Disabled</span>'}${o.signupOpen ? '' : '<div class="pill">Sign-up closed</div>'}</td>
+          <td style="white-space:nowrap">
+            <button class="ghost small" data-act="view">View</button>
+            <button class="ghost small" data-act="edit">Edit</button>
+          </td>
+        </tr>`);
+      tr.querySelector('[data-act="view"]').addEventListener('click', () => renderOrgDetail(o.id));
+      tr.querySelector('[data-act="edit"]').addEventListener('click', () => renderOrgEditor(o));
+      rows.appendChild(tr);
+    });
+    if (pager) host.querySelector('#orgPager').appendChild(pager);
+  }
+
+  function renderOrgEditor(o) {
+    const box = document.getElementById('orgEditor');
+    const isNew = !o;
+    o = o || { kind: 'college', maxClients: 5, signupOpen: true, active: true };
+    box.innerHTML = `
+      <div class="admin-card">
+        <h3 style="margin-top:0">${isNew ? 'Add organization' : 'Edit ' + esc(o.name)}</h3>
+        <form id="orgForm">
+          <div class="field-grid">
+            <div><label>Name *</label><input name="name" maxlength="120" required value="${esc(o.name || '')}" placeholder="Swami Rama Himalayan University" /></div>
+            <div><label>Type *</label><select name="kind" style="width:100%">${orgData.kinds.map((k) => `<option value="${k}"${k === o.kind ? ' selected' : ''}>${orgKindLabel(k)}</option>`).join('')}</select></div>
+            <div><label>Subdomain *</label>
+              <div style="display:flex;align-items:center;gap:6px"><input name="slug" maxlength="30" required value="${esc(o.slug || '')}" placeholder="srhu" style="flex:1" /><span class="count">.${esc(orgData.baseDomain)}</span></div></div>
+            <div><label>Member code <span class="count">(members type this; blank = subdomain in capitals)</span></label><input name="memberCode" maxlength="20" value="${esc(o.memberCode || '')}" placeholder="SRHU" style="text-transform:uppercase" /></div>
+            <div><label>Contact email</label><input name="contactEmail" type="email" maxlength="200" value="${esc(o.contactEmail || '')}" placeholder="registrar@srhu.edu.in" /></div>
+            <div><label>Staff email domains <span class="count">(optional, comma separated)</span></label><input name="allowedDomains" maxlength="300" value="${esc(o.allowedDomains || '')}" placeholder="srhu.edu.in" /></div>
+            <div><label>Staff accounts allowed</label><input name="maxClients" type="number" min="1" max="500" value="${esc(o.maxClients)}" /></div>
+          </div>
+          <label>Internal notes <span class="count">(only admins see these)</span></label>
+          <textarea name="notes" maxlength="2000" rows="2">${esc(o.notes || '')}</textarea>
+          <label class="switch-row"><input type="checkbox" name="signupOpen"${o.signupOpen ? ' checked' : ''} /> <span>Staff sign-up open</span></label>
+          <label class="switch-row"><input type="checkbox" name="active"${o.active ? ' checked' : ''} /> <span>Active (dashboard reachable, code accepted)</span></label>
+          <div class="msg" id="orgMsg"></div>
+          <div class="admin-item-actions">
+            <button class="primary small" type="submit">${isNew ? 'Add organization' : 'Save changes'}</button>
+            <button class="ghost small" type="button" id="orgCancel">Cancel</button>
+            ${isNew ? '' : '<button class="ghost small" type="button" id="orgKey">New signup key</button><button class="danger small" type="button" id="orgDel">Delete</button>'}
+          </div>
+        </form>
+      </div>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const form = box.querySelector('#orgForm');
+    const msg = box.querySelector('#orgMsg');
+    const fail = (e) => { msg.textContent = e.message; msg.className = 'msg error'; };
+    // Suggest the subdomain from the name while adding.
+    if (isNew) {
+      form.name.addEventListener('input', () => {
+        if (form.slug.dataset.touched) return;
+        const words = form.name.value.trim().split(/\s+/).filter(Boolean);
+        form.slug.value = (words.length > 1 ? words.map((w) => w[0]).join('') : words[0] || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
+      });
+      form.slug.addEventListener('input', () => { form.slug.dataset.touched = '1'; });
+    }
+    box.querySelector('#orgCancel').addEventListener('click', () => { box.innerHTML = ''; });
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const body = {
+        name: form.name.value, kind: form.kind.value, slug: form.slug.value, memberCode: form.memberCode.value,
+        contactEmail: form.contactEmail.value, allowedDomains: form.allowedDomains.value, maxClients: form.maxClients.value,
+        notes: form.notes.value, signupOpen: form.signupOpen.checked, active: form.active.checked,
+      };
+      try {
+        const out = isNew ? await api.post('/api/admin/orgs', body) : await api.put('/api/admin/orgs/' + o.id, body);
+        orgData = await api.get('/api/admin/orgs');
+        paintOrgs();
+        renderOrgDetail(out.org.id);
+      } catch (e) { fail(e); }
+    });
+    if (!isNew) {
+      box.querySelector('#orgKey').addEventListener('click', async () => {
+        if (!confirm('Create a new signup key? The current key stops working for new staff sign-ups. Existing staff accounts keep working.')) return;
+        try { await api.post(`/api/admin/orgs/${o.id}/signup-key`, {}); orgData = await api.get('/api/admin/orgs'); paintOrgs(); renderOrgDetail(o.id); }
+        catch (e) { fail(e); }
+      });
+      box.querySelector('#orgDel').addEventListener('click', async () => {
+        if (!confirm(`Delete ${o.name}? Its dashboard and staff accounts are removed and its ${o.members} member(s) are unlinked (their profiles are kept). This cannot be undone.`)) return;
+        try { await api.del('/api/admin/orgs/' + o.id); orgData = await api.get('/api/admin/orgs'); paintOrgs(); }
+        catch (e) { fail(e); }
+      });
+    }
+  }
+
+  async function renderOrgDetail(id) {
+    const box = document.getElementById('orgEditor');
+    box.innerHTML = '<div class="admin-card"><p class="count">Loading…</p></div>';
+    let d;
+    try { d = await api.get('/api/admin/orgs/' + id); }
+    catch (e) { box.innerHTML = `<div class="admin-card"><p class="msg error">${esc(e.message)}</p></div>`; return; }
+    const o = d.org;
+    const s = d.stats;
+    const top = d.boards[0].rows.slice(0, 25);
+    box.innerHTML = `
+      <div class="admin-card">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
+          <div><h3 style="margin:0">${esc(o.name)} <span class="pill">${esc(o.kindLabel)}</span></h3>
+            <p class="count" style="margin:4px 0">Dashboard: <a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl)}</a> · fallback <a href="${esc(o.fallbackUrl)}" target="_blank" rel="noopener">${esc(o.fallbackUrl)}</a></p></div>
+          <div class="admin-item-actions"><button class="ghost small" id="odEdit">Edit</button><button class="ghost small" id="odClose">Close</button></div>
+        </div>
+        <div class="org-kit">
+          <div><div class="count">Member code — share with students / employees</div><code class="org-big">${esc(o.memberCode)}</code></div>
+          <div><div class="count">Signup key — send only to the organization's staff</div><code class="org-big">${esc(o.signupKey)}</code></div>
+          <div><button class="ghost small" id="odCopy">Copy onboarding message</button></div>
+        </div>
+        <p class="count">${s.members} linked member(s) · ${s.activeWeek} active this week · ${s.newThisMonth} joined in 30 days · average ${s.averagePoints} points · ${d.clients.length}/${o.maxClients} staff account(s)</p>
+
+        <h4>Staff accounts</h4>
+        <div class="table-scroll"><table class="users"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last login</th><th></th></tr></thead><tbody id="odClients"></tbody></table></div>
+
+        <h4>Leaderboard (top 25 of ${s.members})</h4>
+        <div class="table-scroll"><table class="users"><thead><tr><th>Rank</th><th>Member</th><th>Points</th><th>Site rank</th><th>Quizzes</th><th>Joined</th></tr></thead><tbody>
+          ${top.length ? top.map((r) => `<tr><td><strong>#${r.rank}</strong></td><td><strong>${esc(r.displayName)}</strong><div class="pill">@${esc(r.username)}</div></td><td><strong>${r.points}</strong></td><td>#${r.globalRank}</td><td>${r.quizzes}</td><td>${r.joinedAt ? esc(new Date(r.joinedAt).toLocaleDateString()) : '—'}</td></tr>`).join('')
+            : '<tr><td colspan="6" class="count">No members have entered this code yet.</td></tr>'}
+        </tbody></table></div>
+
+        ${d.blocked.length ? `<h4>Removed by the organization</h4><div id="odBlocked"></div>` : ''}
+        <div class="msg" id="odMsg"></div>
+      </div>`;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const msg = box.querySelector('#odMsg');
+    const fail = (e) => { msg.textContent = e.message; msg.className = 'msg error'; };
+    box.querySelector('#odClose').addEventListener('click', () => { box.innerHTML = ''; });
+    box.querySelector('#odEdit').addEventListener('click', () => renderOrgEditor(o));
+    box.querySelector('#odCopy').addEventListener('click', async () => {
+      const text = `Your getxmatch leaderboard dashboard is ready.\n\n` +
+        `Dashboard: ${o.portalUrl}\nSignup key (for your staff only): ${o.signupKey}\n\n` +
+        `Ask your ${o.kind === 'company' ? 'employees' : 'students'} to open getxmatch → Profile → Edit profile and enter the code ${o.memberCode} in "College / University / Company code". ` +
+        `They will then appear on your leaderboard.`;
+      try { await navigator.clipboard.writeText(text); msg.textContent = 'Onboarding message copied.'; msg.className = 'msg ok'; }
+      catch (_e) { prompt('Copy this message:', text); }
+    });
+    const paintClients = (clients) => {
+      const tb = box.querySelector('#odClients');
+      tb.innerHTML = clients.length ? '' : '<tr><td colspan="5" class="count">Nobody has signed up yet. Send the dashboard link and signup key to the organization.</td></tr>';
+      clients.forEach((c) => {
+        const tr = el(`<tr${c.disabled ? ' style="opacity:.55"' : ''}>
+          <td><strong>${esc(c.name)}</strong></td><td>${esc(c.email)}</td>
+          <td>${c.role === 'owner' ? '⭐ Owner' : 'Viewer'}${c.disabled ? ' <span class="pill danger-pill">Disabled</span>' : ''}</td>
+          <td>${c.lastLoginAt ? esc(fmtDate(c.lastLoginAt)) : '—'}</td>
+          <td style="white-space:nowrap">
+            ${c.role === 'owner' ? '' : '<button class="ghost small" data-a="owner">Make owner</button>'}
+            <button class="ghost small" data-a="pw">Set password</button>
+            <button class="ghost small" data-a="toggle">${c.disabled ? 'Enable' : 'Disable'}</button>
+            <button class="danger small" data-a="del">Remove</button>
+          </td></tr>`);
+        const put = async (body) => { try { paintClients((await api.put(`/api/admin/orgs/${o.id}/clients/${c.id}`, body)).clients); msg.textContent = 'Saved.'; msg.className = 'msg ok'; } catch (e) { fail(e); } };
+        const ownerBtn = tr.querySelector('[data-a="owner"]');
+        if (ownerBtn) ownerBtn.addEventListener('click', () => put({ role: 'owner' }));
+        tr.querySelector('[data-a="pw"]').addEventListener('click', () => {
+          const pw = prompt(`New password for ${c.email} (at least 8 characters). Tell them the new password yourself.`);
+          if (pw) put({ newPassword: pw });
+        });
+        tr.querySelector('[data-a="toggle"]').addEventListener('click', () => put({ disabled: !c.disabled }));
+        tr.querySelector('[data-a="del"]').addEventListener('click', async () => {
+          if (!confirm(`Remove ${c.email}'s staff account? They can sign up again only with the signup key.`)) return;
+          try { paintClients((await api.del(`/api/admin/orgs/${o.id}/clients/${c.id}`)).clients); } catch (e) { fail(e); }
+        });
+        tb.appendChild(tr);
+      });
+    };
+    paintClients(d.clients);
+    const bl = box.querySelector('#odBlocked');
+    if (bl) {
+      d.blocked.forEach((b) => {
+        const row = el(`<div class="admin-item" style="display:flex;justify-content:space-between;align-items:center"><span><strong>${esc(b.displayName)}</strong> <span class="pill">@${esc(b.username)}</span></span><button class="ghost small">Allow again</button></div>`);
+        row.querySelector('button').addEventListener('click', async () => {
+          try { await api.post(`/api/admin/orgs/${o.id}/members/${encodeURIComponent(b.username)}/restore`, {}); row.remove(); } catch (e) { fail(e); }
+        });
+        bl.appendChild(row);
+      });
+    }
   }
 
   boot();

@@ -630,6 +630,9 @@ a { color: var(--accent); text-decoration: none; transition: color .15s ease; }
 .interest-group-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; }
 
 .privacy-toggle { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.org-code-box { margin-top: 14px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 10px; padding: 4px 12px 12px; background: var(--grad-soft); }
+.org-code-box label { display: flex; align-items: center; gap: 8px; }
+.org-code-box input { letter-spacing: .06em; font-weight: 600; }
 .switch-row { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
 .switch-row input { width: auto; margin: 0; }
 
@@ -2734,3 +2737,7 @@ a.button-link:hover { filter: brightness(1.05); text-decoration: none; }
   .rz-photo-row { flex-direction: column; }
 }
 .rz-gx-note { margin: 12px 0 0; font-size: 12.5px; }
+
+/* Admin → Organizations: the codes to hand to an organization. */
+.org-kit { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--grad-soft); }
+.org-big { display: inline-block; font-size: 20px; font-weight: 700; letter-spacing: .08em; padding: 4px 10px; margin-top: 4px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--border); }

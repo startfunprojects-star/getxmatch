@@ -1119,6 +1119,12 @@
             </div>`).join('')}
         </div>
 
+        <div class="org-code-box">
+          <label for="orgCode">College / University / Company code <span class="pill">🔒 Private</span></label>
+          <input id="orgCode" maxlength="20" autocomplete="off" spellcheck="false" placeholder="e.g. SRHU (ask your institution or employer)" style="text-transform:uppercase" />
+          <div class="hint" id="orgCodeStatus">Only you can see this code. Entering it adds you to your institution's or company's private getxmatch leaderboard. Change or clear it any time.</div>
+        </div>
+
         <div class="privacy-toggle">
           <label class="switch-row">
             <input type="checkbox" id="hidden"${e.hidden ? ' checked' : ''} />
@@ -1231,12 +1237,36 @@
     });
     loadStates(e.state || null, e.city || null);
 
+    // Private organization code (src/orgs.js): saved through its own endpoint
+    // so it never travels with the public profile.
+    const orgInput = wrap.querySelector('#orgCode');
+    const orgStatus = wrap.querySelector('#orgCodeStatus');
+    let savedOrgCode = '';
+    const showOrg = (info) => {
+      savedOrgCode = (info && info.code) || '';
+      orgInput.value = savedOrgCode;
+      if (info && info.org) {
+        orgStatus.innerHTML = `✅ Linked to <strong>${esc(info.org.name)}</strong> (${esc(info.org.kindLabel)}). Only you can see this — it puts you on their private leaderboard. Clear the box to unlink.`;
+      }
+    };
+    api.get('/api/profile/org-code').then(showOrg).catch(() => {});
+
     const back = wrap.querySelector('#backBtn');
     if (back) back.addEventListener('click', () => enterApp());
 
     wrap.querySelector('#saveProfile').addEventListener('click', async () => {
       const msg = wrap.querySelector('#pMsg');
       msg.className = 'msg';
+      const orgCode = orgInput.value.trim().toUpperCase();
+      if (orgCode !== savedOrgCode) {
+        try { showOrg(await api.put('/api/profile/org-code', { code: orgCode })); }
+        catch (err) {
+          msg.textContent = err.message;
+          msg.className = 'msg error';
+          orgInput.focus();
+          return;
+        }
+      }
       const val = (id) => wrap.querySelector('#' + id).value;
       const interests = Array.from(wrap.querySelectorAll('#interestPicker input:checked')).map((c) => c.value);
 

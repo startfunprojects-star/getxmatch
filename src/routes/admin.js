@@ -1247,4 +1247,81 @@ router.delete('/suggestions/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+/* ===========================================================================
+   Organizations (src/orgs.js): colleges, universities and companies that get
+   their own subdomain dashboard with a leaderboard of their linked members.
+=========================================================================== */
+const orgs = require('../orgs');
+
+router.get('/orgs', requireAdmin, (req, res) => {
+  res.json({ orgs: orgs.listOrgs(), kinds: orgs.KINDS, baseDomain: config.orgBaseDomain });
+});
+
+router.post('/orgs', requireAdmin, (req, res) => {
+  const out = orgs.createOrg(req.body);
+  if (out.error) return res.status(400).json({ error: out.error });
+  res.status(201).json(out);
+});
+
+router.put('/orgs/:id', requireAdmin, (req, res) => {
+  const out = orgs.updateOrg(req.params.id, req.body);
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json(out);
+});
+
+// New signup key: the old one stops working for new staff sign-ups (existing
+// staff accounts are not affected).
+router.post('/orgs/:id/signup-key', requireAdmin, (req, res) => {
+  const out = orgs.rotateSignupKey(req.params.id);
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json(out);
+});
+
+router.delete('/orgs/:id', requireAdmin, (req, res) => {
+  if (!orgs.deleteOrg(req.params.id)) return res.status(404).json({ error: 'Organization not found.' });
+  res.json({ ok: true });
+});
+
+// Detail: staff accounts, removed members, and the organization's leaderboard.
+router.get('/orgs/:id', requireAdmin, (req, res) => {
+  const row = orgs.getOrg(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Organization not found.' });
+  const boards = orgs.orgLeaderboards(row.id);
+  res.json({
+    org: orgs.rowToOrg(row, { admin: true }),
+    clients: orgs.listClients(row.id),
+    blocked: orgs.listBlocked(row.id),
+    stats: orgs.orgStats(row.id, boards[0].rows),
+    boards,
+  });
+});
+
+// Staff account: disable / enable, make owner, or remove.
+router.put('/orgs/:id/clients/:cid', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const c = db.prepare('SELECT * FROM org_clients WHERE id = ? AND org_id = ?').get(Number(req.params.cid), Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Account not found.' });
+  if (b.disabled !== undefined) {
+    db.prepare('UPDATE org_clients SET disabled = ?, token_version = token_version + 1 WHERE id = ?').run(b.disabled ? 1 : 0, c.id);
+  }
+  if (b.role === 'owner' || b.role === 'viewer') db.prepare('UPDATE org_clients SET role = ? WHERE id = ?').run(b.role, c.id);
+  if (b.newPassword) {
+    const pw = String(b.newPassword);
+    if (pw.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+    db.prepare('UPDATE org_clients SET password_hash = ?, token_version = token_version + 1 WHERE id = ?').run(bcrypt.hashSync(pw, 12), c.id);
+  }
+  res.json({ clients: orgs.listClients(c.org_id) });
+});
+
+router.delete('/orgs/:id/clients/:cid', requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM org_clients WHERE id = ? AND org_id = ?').run(Number(req.params.cid), Number(req.params.id));
+  res.json({ clients: orgs.listClients(Number(req.params.id)) });
+});
+
+router.post('/orgs/:id/members/:username/restore', requireAdmin, (req, res) => {
+  const out = orgs.unblockMember(Number(req.params.id), req.params.username);
+  if (out.error) return res.status(out.status || 400).json({ error: out.error });
+  res.json(out);
+});
+
 module.exports = router;

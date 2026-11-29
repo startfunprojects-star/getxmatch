@@ -1,10 +1,18 @@
 # Reverse proxy for getxmatch with WebSocket (socket.io) support.
 # Put this in /etc/nginx/sites-available/getxmatch and symlink into sites-enabled.
 # Replace example.com with your domain. Get TLS with:  sudo certbot --nginx -d example.com
+#
+# Organization dashboards live on subdomains (srhu.example.com). For them:
+#   1. DNS: add a wildcard record  *.example.com  → this server's IP (A/AAAA or CNAME).
+#   2. TLS: a wildcard certificate needs a DNS challenge, e.g.
+#        sudo certbot certonly --manual --preferred-challenges dns -d example.com -d '*.example.com'
+#      (or your DNS provider's certbot plugin so it renews automatically).
+#   3. server_name below already accepts every subdomain; `proxy_set_header Host`
+#      passes the subdomain to the app, which serves that organization's dashboard.
 
 server {
     listen 80;
-    server_name example.com;
+    server_name example.com *.example.com;
 
     # Allow chat file relays, gallery uploads and reels (up to MAX_REEL_MB=50).
     client_max_body_size 55m;

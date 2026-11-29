@@ -186,6 +186,25 @@ self-host on a single VPS: no external database or storage service required.
   of the index by design. Set `PUBLIC_URL` (and optionally `TWITTER_HANDLE` /
   `SOCIAL_LINKS`) so every absolute URL and tag points at your real domain.
 
+### Organization leaderboards (colleges, universities, companies)
+
+The admin adds an organization under **Admin → Organizations** and picks its
+subdomain (`srhu` → `srhu.getxmatch.com`). Each one gets a **member code** and a
+**signup key**:
+
+- Members type the member code in **Edit profile → College / University /
+  Company code**. It's private (never shown to other members) and can be changed
+  or cleared any time.
+- The organization's staff open their subdomain, sign up with the signup key
+  (the first account becomes the dashboard *owner*) and see stats, a podium and
+  overall + per-quiz-category leaderboards of only their linked members, with
+  search, sorting and CSV download. They can remove someone who used the code
+  but doesn't belong, and the owner manages colleagues' accounts.
+- Code: `src/orgs.js`, `src/routes/org.js`, `public/org.html`, `public/js/org.js`.
+  Subdomains need wildcard DNS + TLS (see `deploy/nginx.conf.example`); until
+  then each dashboard also works at `/org/<subdomain>`. Locally, open
+  `http://<subdomain>.localhost:3000`.
+
 ## Tech
 
 Node.js · Express · Socket.IO · SQLite (Node's built-in `node:sqlite`, no native
@@ -325,6 +344,7 @@ sudo systemctl restart getxmatch
 | `MAX_REEL_MB`     | Max gallery reel (video) size in MB (default 50)    |
 | `MAX_CHAT_FILE_MB`| Max live chat file size (default 15)                |
 | `PUBLIC_URL`      | Public base URL, used for links inside emails (e.g. `https://getxmatch.com`) |
+| `ORG_BASE_DOMAIN` | Domain whose subdomains host organization dashboards (default: `PUBLIC_URL`'s host, e.g. `srhu.getxmatch.com`) |
 | `ADMIN_EMAIL`     | Where the admin set/reset link is sent (default `contact@getxmatch.com`) |
 | `OTP_TTL_MIN`     | Signup OTP lifetime in minutes (default 10)         |
 | `OTP_MAX_ATTEMPTS`| Wrong-code attempts before the OTP is discarded (default 5) |

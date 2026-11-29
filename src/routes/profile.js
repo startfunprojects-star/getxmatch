@@ -50,6 +50,21 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ profile });
 });
 
+/* ---------------- College / University / Company code (src/orgs.js) ---------------- */
+// Private to the member: never part of buildProfile(), so no other member sees
+// it. Linking makes the member appear on that organization's dashboard.
+
+router.get('/org-code', requireAuth, (req, res) => {
+  res.json(require('../orgs').memberOrgInfo(req.user.id));
+});
+
+// PUT /api/profile/org-code { code } — empty code unlinks.
+router.put('/org-code', requireAuth, (req, res) => {
+  const out = require('../orgs').setMemberCode(req.user.id, req.body && req.body.code);
+  if (out.error) return res.status(400).json({ error: out.error });
+  res.json(out);
+});
+
 /* ---------------- timeline: audience + milestones (src/timeline.js) ---------------- */
 
 // GET /api/profile/timeline/settings — the owner's timeline audience.

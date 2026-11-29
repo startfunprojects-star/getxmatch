@@ -1327,4 +1327,57 @@ db.exec(`
   if (!mcols.includes('graded_count')) db.exec('ALTER TABLE quiz_matches ADD COLUMN graded_count INTEGER;');
 })();
 
+// --- Migration: organization leaderboards (src/orgs.js). The admin adds a
+// college, university or company (organizations); each gets a subdomain
+// (slug.getxmatch.com) and a member code. A member who enters that code on
+// their profile is linked to it (users.org_id — private: shown only to the
+// member and to that organization's dashboard). The organization's staff
+// sign up on the subdomain with the signup key the admin gives them
+// (org_clients) and see a leaderboard of just their linked members.
+// org_member_blocks lists members the organization removed from its board, so
+// the code no longer links them.
+(function migrateOrganizations() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS organizations (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      name            TEXT NOT NULL,
+      kind            TEXT NOT NULL DEFAULT 'college',   -- college | university | company
+      slug            TEXT NOT NULL UNIQUE,              -- subdomain
+      member_code     TEXT NOT NULL UNIQUE,              -- what members type on their profile
+      signup_key      TEXT NOT NULL,                     -- what the client's staff need to sign up
+      allowed_domains TEXT NOT NULL DEFAULT '',          -- optional: staff emails must end with one
+      contact_email   TEXT NOT NULL DEFAULT '',
+      max_clients     INTEGER NOT NULL DEFAULT 5,        -- staff accounts allowed
+      signup_open     INTEGER NOT NULL DEFAULT 1,
+      active          INTEGER NOT NULL DEFAULT 1,
+      notes           TEXT NOT NULL DEFAULT '',
+      created_at      INTEGER NOT NULL,
+      updated_at      INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS org_clients (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id         INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name           TEXT NOT NULL,
+      email          TEXT NOT NULL,
+      password_hash  TEXT NOT NULL,
+      role           TEXT NOT NULL DEFAULT 'viewer',     -- owner | viewer
+      disabled       INTEGER NOT NULL DEFAULT 0,
+      token_version  INTEGER NOT NULL DEFAULT 0,
+      created_at     INTEGER NOT NULL,
+      last_login_at  INTEGER,
+      UNIQUE (org_id, email)
+    );
+    CREATE TABLE IF NOT EXISTS org_member_blocks (
+      org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, user_id)
+    );
+  `);
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('org_id')) db.exec('ALTER TABLE users ADD COLUMN org_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL;');
+  if (!cols.includes('org_joined_at')) db.exec('ALTER TABLE users ADD COLUMN org_joined_at INTEGER;');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_org ON users (org_id);');
+})();
+
 module.exports = db;

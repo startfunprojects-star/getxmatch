@@ -62,6 +62,11 @@ app.use(cookieParser());
 // Device cookie for the multi-account checks (src/devices.js).
 app.use(require('./src/devices').deviceCookie);
 
+// Organization dashboards (src/orgs.js): on slug.getxmatch.com every page
+// request gets the organization's portal instead of the member site.
+const orgRoutes = require('./src/routes/org');
+app.use(orgRoutes.host);
+
 // Persisted profile & gallery images.
 // Uploaded pictures and videos load inside pages only: opening one directly
 // in a browser tab (address bar, "Open image in new tab") is refused, so
@@ -100,6 +105,7 @@ require('./src/referrals').backfill(); // every member gets a fixed referral cod
 require('./src/news').start(); // fetch interest-based news for Recent Activity
 require('./src/alerts').start(); // fetch keyword alerts for Recent Activity
 require('./src/jobs').start(); // fetch job openings for the Alerts panel
+app.use('/api/org', orgRoutes.api); // organization dashboards: client signup/login + org-only leaderboards
 app.use('/api/geo', require('./src/routes/geo')); // public: state / city lists for the location picker
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
@@ -119,6 +125,10 @@ app.get(/^\/admin(\/.*)?$/, (req, res) => {
 const matchPreview = require('./src/matchPreview');
 app.get('/og/m/:token.png', matchPreview.imageRoute);
 app.get(/^\/m(\/.*)?$/, matchPreview.pageRoute);
+
+// Organization portal on the main domain (/org/<slug>), for before wildcard
+// DNS is set up and for local testing.
+app.use(orgRoutes.pages);
 
 // Parent / guardian controls for members under 18 (token links from emails).
 app.use('/guardian', require('./src/routes/guardian'));
