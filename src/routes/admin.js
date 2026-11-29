@@ -1249,12 +1249,12 @@ router.delete('/suggestions/:id', requireAdmin, (req, res) => {
 
 /* ===========================================================================
    Organizations (src/orgs.js): colleges, universities and companies that get
-   their own subdomain dashboard with a leaderboard of their linked members.
+   their own dashboard (getxmatch.com/<slug>) with a leaderboard of their linked members.
 =========================================================================== */
 const orgs = require('../orgs');
 
 router.get('/orgs', requireAdmin, (req, res) => {
-  res.json({ orgs: orgs.listOrgs(), kinds: orgs.KINDS, baseDomain: config.orgBaseDomain });
+  res.json({ orgs: orgs.listOrgs(), kinds: orgs.KINDS, baseUrl: config.publicUrl });
 });
 
 router.post('/orgs', requireAdmin, (req, res) => {

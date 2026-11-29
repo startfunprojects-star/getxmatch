@@ -1,12 +1,11 @@
 'use strict';
 
 // Organization portal (src/orgs.js): the dashboard colleges, universities and
-// companies use on their own subdomain (slug.getxmatch.com), plus the same
-// portal at /org/<slug> on the main domain.
+// companies use at their own page address on the main site (getxmatch.com/<slug>).
 //
-//   api   — /api/org/:slug/…   signup, login, dashboard data, team
-//   host  — middleware: on an organization subdomain, serves the portal page
-//   pages — /org/:slug          the portal on the main domain
+//   api    — /api/org/:slug/…   signup, login, dashboard data, team
+//   pages  — /:slug             the portal page (only when an organization has that slug)
+//   legacy — /org/:slug         301 redirect to /:slug
 
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +51,8 @@ api.get('/:slug', loadOrg, (req, res) => {
   const o = req.org;
   const c = orgs.clientFromRequest(req, o.id);
   res.json({
-    org: { name: o.name, kind: o.kind, kindLabel: orgs.KIND_LABELS[o.kind], slug: o.slug, signupOpen: !!o.signup_open },
+    org: { name: o.name, kind: o.kind, kindLabel: orgs.KIND_LABELS[o.kind], slug: o.slug, signupOpen: !!o.signup_open,
+      allowedDomains: String(o.allowed_domains || '').split(',').map((d) => d.trim()).filter(Boolean) },
     me: c ? orgs.publicClient(c) : null,
   });
 });
@@ -170,31 +170,23 @@ function sendNoOrg(res) {
   );
 }
 
-// Static files the portal page itself needs; everything else on an org
-// subdomain is the portal.
-const PORTAL_PASSTHROUGH = /^\/(api\/org\/|css\/|js\/org\.js|assets\/|uploads\/|favicon|site\.webmanifest)/;
-
-// On slug.getxmatch.com: serve the portal for page requests. API calls and
-// assets the portal uses pass through; the rest of the member site is not
-// served on organization subdomains.
-function host(req, res, next) {
-  const slug = orgs.slugFromHost(req.hostname);
-  if (!slug) return next();
-  if (PORTAL_PASSTHROUGH.test(req.path)) return next();
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json({ error: 'Not available on organization dashboards.' });
-  }
-  if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(404).end();
-  const org = orgs.getOrgBySlug(slug);
-  if (!org || !org.active) return sendNoOrg(res);
-  sendPortal(res, org.slug);
-}
-
+// getxmatch.com/<slug>: the organization's dashboard. Mounted just before the
+// SPA fallback, so every page, file and API of the member site wins first;
+// reserved slugs (src/orgs.js) keep new organizations off those paths.
 const pages = express.Router();
-pages.get(['/org/:slug', '/org/:slug/'], (req, res) => {
-  const org = orgs.getOrgBySlug(req.params.slug);
-  if (!org || !org.active) return sendNoOrg(res);
+pages.get(['/:slug', '/:slug/'], (req, res, next) => {
+  const slug = String(req.params.slug).toLowerCase();
+  if (!/^[a-z0-9-]{3,30}$/.test(slug)) return next();
+  const org = orgs.getOrgBySlug(slug);
+  if (!org) return next();
+  if (!org.active) return sendNoOrg(res);
   sendPortal(res, org.slug);
 });
 
-module.exports = { api, host, pages };
+// Old address (/org/<slug>) → the new one.
+const legacy = express.Router();
+legacy.get(['/org/:slug', '/org/:slug/'], (req, res) => {
+  res.redirect(301, '/' + encodeURIComponent(String(req.params.slug).toLowerCase()));
+});
+
+module.exports = { api, pages, legacy };

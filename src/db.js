@@ -1378,6 +1378,11 @@ db.exec(`
   if (!cols.includes('org_id')) db.exec('ALTER TABLE users ADD COLUMN org_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL;');
   if (!cols.includes('org_joined_at')) db.exec('ALTER TABLE users ADD COLUMN org_joined_at INTEGER;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_users_org ON users (org_id);');
+  // Staff accounts register as an institution's representative, not as members.
+  const ccols = db.prepare('PRAGMA table_info(org_clients)').all().map((c) => c.name);
+  if (!ccols.includes('designation')) db.exec("ALTER TABLE org_clients ADD COLUMN designation TEXT NOT NULL DEFAULT '';");
+  if (!ccols.includes('department')) db.exec("ALTER TABLE org_clients ADD COLUMN department TEXT NOT NULL DEFAULT '';");
+  if (!ccols.includes('phone')) db.exec("ALTER TABLE org_clients ADD COLUMN phone TEXT NOT NULL DEFAULT '';");
 })();
 
 module.exports = db;

@@ -2442,7 +2442,7 @@
   }
 
   /* ---- Organizations tab: colleges / universities / companies with their own
-     subdomain dashboard and private leaderboard (src/orgs.js) ---- */
+     dashboard page (getxmatch.com/<slug>) and private leaderboard (src/orgs.js) ---- */
   let orgData = null;
 
   async function renderOrgsTab() {
@@ -2461,9 +2461,9 @@
     host.innerHTML = `
       <div class="admin-card">
         <h2>Organizations <span class="count">(${list.length})</span></h2>
-        <p class="count">Add a college, university or company to give it a private leaderboard dashboard on its own subdomain
-          (<code>name.${esc(orgData.baseDomain)}</code>). Members join it by typing the organization's <b>member code</b> in
-          Edit profile (only they can see it). The organization's staff sign up on the subdomain with the <b>signup key</b> shown here — send it to them.</p>
+        <p class="count">Add a college, university or company to give it a private leaderboard dashboard at its own page address
+          (<code>${esc(String(orgData.baseUrl || location.origin).replace(/^https?:\/\//, ''))}/name</code>). Members join it by typing the organization's <b>member code</b> in
+          Edit profile (only they can see it). The organization's staff register on that page with the <b>signup key</b> shown here — send it to them.</p>
         <button class="primary small" id="orgAdd">+ Add organization</button>
       </div>
       <div id="orgEditor"></div>
@@ -2481,8 +2481,7 @@
       const tr = el(`
         <tr>
           <td><strong>${esc(o.name)}</strong><div class="pill">${esc(orgKindLabel(o.kind))}</div></td>
-          <td><a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl.replace(/^https?:\/\//, ''))}</a>
-              <div class="pill"><a href="${esc(o.fallbackUrl)}" target="_blank" rel="noopener">fallback link</a></div></td>
+          <td><a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl.replace(/^https?:\/\//, ''))}</a></td>
           <td><code>${esc(o.memberCode)}</code></td>
           <td><code>${esc(o.signupKey)}</code></td>
           <td>${o.members}</td>
@@ -2511,9 +2510,9 @@
           <div class="field-grid">
             <div><label>Name *</label><input name="name" maxlength="120" required value="${esc(o.name || '')}" placeholder="Swami Rama Himalayan University" /></div>
             <div><label>Type *</label><select name="kind" style="width:100%">${orgData.kinds.map((k) => `<option value="${k}"${k === o.kind ? ' selected' : ''}>${orgKindLabel(k)}</option>`).join('')}</select></div>
-            <div><label>Subdomain *</label>
-              <div style="display:flex;align-items:center;gap:6px"><input name="slug" maxlength="30" required value="${esc(o.slug || '')}" placeholder="srhu" style="flex:1" /><span class="count">.${esc(orgData.baseDomain)}</span></div></div>
-            <div><label>Member code <span class="count">(members type this; blank = subdomain in capitals)</span></label><input name="memberCode" maxlength="20" value="${esc(o.memberCode || '')}" placeholder="SRHU" style="text-transform:uppercase" /></div>
+            <div><label>Page address *</label>
+              <div style="display:flex;align-items:center;gap:6px"><span class="count">${esc(String(orgData.baseUrl || location.origin).replace(/^https?:\/\//, ''))}/</span><input name="slug" maxlength="30" required value="${esc(o.slug || '')}" placeholder="srhu" style="flex:1" /></div></div>
+            <div><label>Member code <span class="count">(members type this; blank = page address in capitals)</span></label><input name="memberCode" maxlength="20" value="${esc(o.memberCode || '')}" placeholder="SRHU" style="text-transform:uppercase" /></div>
             <div><label>Contact email</label><input name="contactEmail" type="email" maxlength="200" value="${esc(o.contactEmail || '')}" placeholder="registrar@srhu.edu.in" /></div>
             <div><label>Staff email domains <span class="count">(optional, comma separated)</span></label><input name="allowedDomains" maxlength="300" value="${esc(o.allowedDomains || '')}" placeholder="srhu.edu.in" /></div>
             <div><label>Staff accounts allowed</label><input name="maxClients" type="number" min="1" max="500" value="${esc(o.maxClients)}" /></div>
@@ -2534,7 +2533,7 @@
     const form = box.querySelector('#orgForm');
     const msg = box.querySelector('#orgMsg');
     const fail = (e) => { msg.textContent = e.message; msg.className = 'msg error'; };
-    // Suggest the subdomain from the name while adding.
+    // Suggest the page address from the name while adding.
     if (isNew) {
       form.name.addEventListener('input', () => {
         if (form.slug.dataset.touched) return;
@@ -2585,7 +2584,7 @@
       <div class="admin-card">
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
           <div><h3 style="margin:0">${esc(o.name)} <span class="pill">${esc(o.kindLabel)}</span></h3>
-            <p class="count" style="margin:4px 0">Dashboard: <a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl)}</a> · fallback <a href="${esc(o.fallbackUrl)}" target="_blank" rel="noopener">${esc(o.fallbackUrl)}</a></p></div>
+            <p class="count" style="margin:4px 0">Dashboard: <a href="${esc(o.portalUrl)}" target="_blank" rel="noopener">${esc(o.portalUrl)}</a></p></div>
           <div class="admin-item-actions"><button class="ghost small" id="odEdit">Edit</button><button class="ghost small" id="odClose">Close</button></div>
         </div>
         <div class="org-kit">
@@ -2625,7 +2624,8 @@
       tb.innerHTML = clients.length ? '' : '<tr><td colspan="5" class="count">Nobody has signed up yet. Send the dashboard link and signup key to the organization.</td></tr>';
       clients.forEach((c) => {
         const tr = el(`<tr${c.disabled ? ' style="opacity:.55"' : ''}>
-          <td><strong>${esc(c.name)}</strong></td><td>${esc(c.email)}</td>
+          <td><strong>${esc(c.name)}</strong>${c.designation ? `<div class="count">${esc(c.designation)}${c.department ? ' · ' + esc(c.department) : ''}</div>` : ''}</td>
+          <td>${esc(c.email)}${c.phone ? `<div class="count">${esc(c.phone)}</div>` : ''}</td>
           <td>${c.role === 'owner' ? '⭐ Owner' : 'Viewer'}${c.disabled ? ' <span class="pill danger-pill">Disabled</span>' : ''}</td>
           <td>${c.lastLoginAt ? esc(fmtDate(c.lastLoginAt)) : '—'}</td>
           <td style="white-space:nowrap">

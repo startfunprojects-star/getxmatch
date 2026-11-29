@@ -62,10 +62,8 @@ app.use(cookieParser());
 // Device cookie for the multi-account checks (src/devices.js).
 app.use(require('./src/devices').deviceCookie);
 
-// Organization dashboards (src/orgs.js): on slug.getxmatch.com every page
-// request gets the organization's portal instead of the member site.
+// Organization dashboards (src/orgs.js) live at getxmatch.com/<slug>.
 const orgRoutes = require('./src/routes/org');
-app.use(orgRoutes.host);
 
 // Persisted profile & gallery images.
 // Uploaded pictures and videos load inside pages only: opening one directly
@@ -126,9 +124,8 @@ const matchPreview = require('./src/matchPreview');
 app.get('/og/m/:token.png', matchPreview.imageRoute);
 app.get(/^\/m(\/.*)?$/, matchPreview.pageRoute);
 
-// Organization portal on the main domain (/org/<slug>), for before wildcard
-// DNS is set up and for local testing.
-app.use(orgRoutes.pages);
+// Old organization dashboard links (/org/<slug>) redirect to /<slug>.
+app.use(orgRoutes.legacy);
 
 // Parent / guardian controls for members under 18 (token links from emails).
 app.use('/guardian', require('./src/routes/guardian'));
@@ -158,6 +155,9 @@ app.get('/vendor/:file', (req, res, next) => {
 app.use('/models', express.static(path.join(publicDir, 'models'), { maxAge: '30d', index: false }));
 
 app.use(express.static(publicDir, { index: 'index.html' }));
+
+// Organization dashboards at /<slug> (only when an organization has that slug).
+app.use(orgRoutes.pages);
 
 // SPA fallback for non-API routes.
 app.get(/^(?!\/api|\/uploads).*/, (req, res) => {

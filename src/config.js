@@ -24,12 +24,6 @@ const config = {
   // Public base URL, used to build absolute links inside emails.
   publicUrl: (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/+$/, ''),
 
-  // Organization leaderboards (src/orgs.js) live on subdomains of this domain,
-  // e.g. srhu.getxmatch.com. Defaults to PUBLIC_URL's host (in development
-  // "localhost", so srhu.localhost:3000 works in Chrome/Edge/Firefox).
-  orgBaseDomain: (process.env.ORG_BASE_DOMAIN || (() => {
-    try { return new URL(process.env.PUBLIC_URL || 'http://localhost:3000').hostname; } catch (_e) { return 'localhost'; }
-  })()).toLowerCase().replace(/^www\./, ''),
 
   // Where the admin password set/reset link is sent.
   adminEmail: process.env.ADMIN_EMAIL || 'contact@getxmatch.com',

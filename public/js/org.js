@@ -84,25 +84,56 @@
             <li>🔒 Private: only ${people} who enter your code appear, and only your staff can see it</li>
           </ul>
         </div>
-        <div class="auth-card org-auth-card">
+        <div class="auth-card org-auth-card${mode === 'signup' ? ' wide' : ''}">
           <div class="org-auth-tabs">
-            <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}">Log in</button>
-            ${o.signupOpen ? `<button type="button" data-m="signup" class="${mode === 'signup' ? 'on' : ''}">Sign up</button>` : ''}
+            <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}">Staff log in</button>
+            ${o.signupOpen ? `<button type="button" data-m="signup" class="${mode === 'signup' ? 'on' : ''}">Register ${esc(o.kindLabel.toLowerCase())}</button>` : ''}
           </div>
           <form id="authForm" autocomplete="on">
             ${mode === 'signup' ? `
-              <p class="auth-sub">Create your staff account. You need the <b>signup key</b> getxmatch sent to ${esc(o.name)}.</p>
-              <label>Your name</label><input name="name" maxlength="80" required autocomplete="name" />
-              <label>Work email</label><input name="email" type="email" maxlength="200" required autocomplete="email" />
-              <label>Password <span class="hint">(at least 8 characters)</span></label><input name="password" type="password" minlength="8" required autocomplete="new-password" />
-              <label>Signup key</label><input name="signupKey" maxlength="20" required autocomplete="off" placeholder="XXXX-XXXX" style="text-transform:uppercase;letter-spacing:.08em" />
+              <p class="auth-sub">Institutional registration for ${esc(o.name)} staff. This is not a member account: it gives your ${esc(o.kindLabel.toLowerCase())} access to its private leaderboard dashboard.</p>
+
+              <fieldset class="org-reg">
+                <legend><span class="org-step">1</span> ${esc(o.kindLabel)} details</legend>
+                <div class="org-reg-fixed">
+                  <div class="org-crest sm">${esc(initials(o.name))}</div>
+                  <div><strong>${esc(o.name)}</strong><div class="hint">${esc(o.kindLabel)} · ${esc(location.host + '/' + o.slug)}</div></div>
+                  <span class="pill">✓ Registered with getxmatch</span>
+                </div>
+                <label>${o.kind === 'company' ? 'Department / team' : 'Department / school / campus'} <span class="hint">(optional)</span></label>
+                <input name="department" maxlength="80" placeholder="${o.kind === 'company' ? 'e.g. Human Resources' : 'e.g. Training &amp; Placement Cell'}" autocomplete="organization-title" />
+              </fieldset>
+
+              <fieldset class="org-reg">
+                <legend><span class="org-step">2</span> Authorised representative</legend>
+                <div class="org-reg-grid">
+                  <div><label>Full name</label><input name="name" maxlength="80" required autocomplete="name" /></div>
+                  <div><label>Designation</label><input name="designation" maxlength="80" required placeholder="${o.kind === 'company' ? 'e.g. HR Manager' : 'e.g. Placement Officer, Dean'}" autocomplete="organization-title" /></div>
+                  <div><label>Official email</label><input name="email" type="email" maxlength="200" required autocomplete="email" placeholder="you@${esc(o.allowedDomains && o.allowedDomains[0] ? o.allowedDomains[0] : 'your-institution')}" /></div>
+                  <div><label>Phone <span class="hint">(optional)</span></label><input name="phone" type="tel" maxlength="20" autocomplete="tel" placeholder="+91 98xxxxxxxx" /></div>
+                </div>
+                ${o.allowedDomains && o.allowedDomains.length ? `<p class="hint">Use your ${esc(o.allowedDomains.map((d) => '@' + d).join(' or '))} email address.</p>` : ''}
+              </fieldset>
+
+              <fieldset class="org-reg">
+                <legend><span class="org-step">3</span> Verification &amp; access</legend>
+                <label>Organization signup key <span class="hint">(sent to ${esc(o.name)} by getxmatch)</span></label>
+                <input name="signupKey" maxlength="20" required autocomplete="off" placeholder="XXXX-XXXX" class="org-key-input" />
+                <div class="org-reg-grid">
+                  <div><label>Password <span class="hint">(8+ characters)</span></label><input name="password" type="password" minlength="8" required autocomplete="new-password" /></div>
+                  <div><label>Confirm password</label><input name="confirmPassword" type="password" minlength="8" required autocomplete="new-password" /></div>
+                </div>
+                <label class="org-consent"><input type="checkbox" name="authorised" value="1" required />
+                  <span>I confirm I am authorised by <b>${esc(o.name)}</b> to view its ${o.kind === 'company' ? 'employees’' : 'students’'} leaderboard, and I will use it only for official purposes.</span></label>
+              </fieldset>
+              <p class="hint">The first person to register becomes the dashboard <b>owner</b> and can manage colleagues’ access.</p>
             ` : `
               <p class="auth-sub">Welcome back. Log in to see ${esc(o.name)}'s leaderboard.</p>
               <label>Email</label><input name="email" type="email" required autocomplete="email" />
               <label>Password</label><input name="password" type="password" required autocomplete="current-password" />
             `}
             <div class="msg" id="authMsg"></div>
-            <button class="primary" type="submit" style="width:100%;margin-top:12px">${mode === 'signup' ? 'Create account' : 'Log in'}</button>
+            <button class="primary" type="submit" style="width:100%;margin-top:12px">${mode === 'signup' ? 'Register &amp; open dashboard' : 'Log in'}</button>
             ${mode === 'login' ? '<p class="hint" style="margin-top:12px">Forgot your password? Ask your dashboard owner or getxmatch to set a new one.</p>' : ''}
           </form>
         </div>
@@ -409,7 +440,7 @@
       clients.forEach((c) => {
         const self = c.id === state.me.id;
         const tr = el(`<tr${c.disabled ? ' style="opacity:.55"' : ''}>
-          <td><strong>${esc(c.name)}</strong>${self ? ' <span class="hint">(you)</span>' : ''}</td><td>${esc(c.email)}</td>
+          <td><strong>${esc(c.name)}</strong>${self ? ' <span class="hint">(you)</span>' : ''}${c.designation ? `<div class="hint">${esc(c.designation)}${c.department ? ' · ' + esc(c.department) : ''}</div>` : ''}</td><td>${esc(c.email)}</td>
           <td>${c.role === 'owner' ? '⭐ Owner' : 'Viewer'}${c.disabled ? ' · Disabled' : ''}</td><td>${esc(ago(c.lastLoginAt))}</td>
           ${owner ? `<td style="white-space:nowrap">${self ? '' : `<button class="ghost small" data-a="toggle">${c.disabled ? 'Enable' : 'Disable'}</button> <button class="danger small" data-a="del">Remove</button>`}</td>` : ''}
         </tr>`);

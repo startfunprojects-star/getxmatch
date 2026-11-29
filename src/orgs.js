@@ -3,11 +3,11 @@
 // Organization leaderboards — sold to colleges, universities and companies.
 //
 //  * The admin adds an organization (admin dashboard → Organizations). It gets
-//    a subdomain (slug.getxmatch.com), a MEMBER CODE and a SIGNUP KEY.
+//    a page address (getxmatch.com/slug), a MEMBER CODE and a SIGNUP KEY.
 //  * Members type the member code on their profile (Edit profile →
 //    "College / University / Company code"). It can be changed or cleared any
 //    time and is private: no other member ever sees it.
-//  * The organization's staff ("clients") open their subdomain, sign up with
+//  * The organization's staff ("clients") open getxmatch.com/<slug>, sign up with
 //    the signup key and get a dashboard ranking only the members linked to
 //    their organization, using the same points as the public leaderboard
 //    (src/points.js).
@@ -26,13 +26,19 @@ const { QUIZ_CATEGORIES } = require('./quizCategories');
 const KINDS = ['college', 'university', 'company'];
 const KIND_LABELS = { college: 'College', university: 'University', company: 'Company' };
 
-// Subdomain rules: 3–30 lowercase letters, digits and hyphens, not starting or
-// ending with a hyphen, and not one the site needs for itself.
+// Page address rules (getxmatch.com/<slug>): 3–30 lowercase letters, digits
+// and hyphens, not starting or ending with a hyphen, and not a path the site
+// already uses for its own pages, files or APIs.
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 const RESERVED_SLUGS = new Set([
   'www', 'api', 'admin', 'app', 'mail', 'smtp', 'imap', 'pop', 'ftp', 'cdn', 'static', 'assets',
   'blog', 'help', 'support', 'status', 'dev', 'staging', 'test', 'beta', 'docs', 'm', 'mobile',
   'org', 'orgs', 'dashboard', 'portal', 'login', 'signup', 'auth', 'account', 'billing', 'ns1', 'ns2',
+  // top-level paths of the member site (server.js, src/routes/pages.js, public/)
+  'quizzes', 'quiz', 'polls', 'poll', 'highway', 'about', 'how-it-works', 'safety', 'faq', 'privacy',
+  'terms', 'search', 'qr', 'og', 'guardian', 'resume', 'vendor', 'models', 'uploads', 'css', 'js',
+  'match', 'robots', 'sitemap', 'favicon', 'home', 'profile', 'settings', 'messages', 'leaderboard',
+  'groups', 'events', 'notifications', 'register', 'logout', 'contact', 'pricing', 'careers', 'press',
 ]);
 // Member codes: 3–20 letters, digits or hyphens, stored upper-case.
 const CODE_RE = /^[A-Z0-9-]{3,20}$/;
@@ -57,32 +63,9 @@ function randomKey(len = 8) {
    URLs
 --------------------------------------------------------------------------- */
 
-// The organization's own address, e.g. https://srhu.getxmatch.com.
+// The organization's dashboard address on the main site, e.g. https://getxmatch.com/srhu.
 function portalUrl(slug) {
-  let proto = 'https:';
-  let port = '';
-  try {
-    const u = new URL(config.publicUrl);
-    proto = u.protocol;
-    port = u.port ? ':' + u.port : '';
-  } catch (_e) { /* defaults */ }
-  return `${proto}//${slug}.${config.orgBaseDomain}${port}`;
-}
-
-// Same portal on the main domain (works before wildcard DNS is set up).
-function fallbackUrl(slug) {
-  return `${config.publicUrl}/org/${slug}`;
-}
-
-// The organization slug a request's Host names (srhu.getxmatch.com → "srhu"),
-// or null for the main site.
-function slugFromHost(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
-  const base = config.orgBaseDomain;
-  if (!base || !host.endsWith('.' + base)) return null;
-  const sub = host.slice(0, -(base.length + 1));
-  if (!sub || sub.includes('.') || sub === 'www') return null;
-  return sub;
+  return `${config.publicUrl}/${slug}`;
 }
 
 /* ---------------------------------------------------------------------------
@@ -100,7 +83,6 @@ function rowToOrg(r, { admin = false } = {}) {
     memberCode: r.member_code,
     active: !!r.active,
     portalUrl: portalUrl(r.slug),
-    fallbackUrl: fallbackUrl(r.slug),
   };
   if (admin) {
     Object.assign(out, {
@@ -153,11 +135,11 @@ function cleanOrgInput(body, current) {
 
   const slug = has('slug') ? normSlug(b.slug) : current && current.slug;
   if (!slug || !SLUG_RE.test(slug)) {
-    return { error: 'Subdomain must be 3–30 lowercase letters, digits or hyphens (not starting or ending with a hyphen).' };
+    return { error: 'Page address must be 3–30 lowercase letters, digits or hyphens (not starting or ending with a hyphen).' };
   }
-  if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Please choose another subdomain.` };
+  if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Please choose another page address.` };
   const slugTaken = db.prepare('SELECT id FROM organizations WHERE slug = ?').get(slug);
-  if (slugTaken && (!current || slugTaken.id !== current.id)) return { error: 'That subdomain is already used by another organization.' };
+  if (slugTaken && (!current || slugTaken.id !== current.id)) return { error: 'That page address is already used by another organization.' };
 
   const code = has('memberCode') && String(b.memberCode).trim()
     ? normCode(b.memberCode)
@@ -273,7 +255,7 @@ function setMemberCode(userId, rawCode) {
 const CLIENT_COOKIE = 'gxm_org';
 
 function publicClient(c) {
-  return { id: c.id, name: c.name, email: c.email, role: c.role, disabled: !!c.disabled, createdAt: c.created_at, lastLoginAt: c.last_login_at };
+  return { id: c.id, name: c.name, email: c.email, designation: c.designation || '', department: c.department || '', phone: c.phone || '', role: c.role, disabled: !!c.disabled, createdAt: c.created_at, lastLoginAt: c.last_login_at };
 }
 
 function listClients(orgId) {
@@ -313,10 +295,18 @@ function signupClient(org, body, bcrypt) {
   const email = String(b.email || '').trim().toLowerCase();
   const password = String(b.password || '');
   const key = String(b.signupKey || '').trim().toUpperCase().replace(/\s+/g, '');
+  const designation = String(b.designation || '').trim();
+  const department = String(b.department || '').trim();
+  const phone = String(b.phone || '').trim();
   if (!org.signup_open) return { error: 'Sign-up is closed for this organization. Please contact getxmatch.' };
-  if (!name || name.length > 80) return { error: 'Please enter your name (max 80 characters).' };
-  if (!EMAIL_RE.test(email) || email.length > 200) return { error: 'Please enter a valid email address.' };
+  if (!name || name.length > 80) return { error: 'Please enter your full name (max 80 characters).' };
+  if (!designation || designation.length > 80) return { error: 'Please enter your designation (max 80 characters).' };
+  if (department.length > 80) return { error: 'Department can be at most 80 characters.' };
+  if (phone && !/^\+?[0-9 ()-]{7,20}$/.test(phone)) return { error: 'Please enter a valid phone number, or leave it empty.' };
+  if (!EMAIL_RE.test(email) || email.length > 200) return { error: 'Please enter a valid official email address.' };
   if (password.length < 8 || password.length > 200) return { error: 'Password must be at least 8 characters.' };
+  if (b.confirmPassword !== undefined && String(b.confirmPassword) !== password) return { error: 'The two passwords do not match.' };
+  if (!b.authorised) return { error: `Please confirm that you are authorised by ${org.name} to view this dashboard.` };
   const want = String(org.signup_key).toUpperCase();
   if (!key || key.length !== want.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want))) {
     return { error: 'The signup key is not correct. getxmatch sends it to your organization.' };
@@ -333,9 +323,9 @@ function signupClient(org, body, bcrypt) {
   const role = count === 0 ? 'owner' : 'viewer';
   const now = Date.now();
   const info = db.prepare(
-    `INSERT INTO org_clients (org_id, name, email, password_hash, role, created_at, last_login_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(org.id, name, email, bcrypt.hashSync(password, 12), role, now, now);
+    `INSERT INTO org_clients (org_id, name, email, designation, department, phone, password_hash, role, created_at, last_login_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(org.id, name, email, designation, department, phone, bcrypt.hashSync(password, 12), role, now, now);
   return { client: db.prepare('SELECT * FROM org_clients WHERE id = ?').get(info.lastInsertRowid) };
 }
 
@@ -457,8 +447,6 @@ module.exports = {
   CLIENT_COOKIE,
   normCode,
   portalUrl,
-  fallbackUrl,
-  slugFromHost,
   rowToOrg,
   getOrg,
   getOrgBySlug,

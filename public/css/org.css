@@ -16,6 +16,19 @@
 .org-crest { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-weight: 800; font-size: 22px; letter-spacing: .04em;
   color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); margin-top: 18px; box-shadow: var(--glow); }
 .org-crest.sm { width: 42px; height: 42px; border-radius: 12px; font-size: 15px; margin: 0; }
+.org-auth-card.wide { max-width: 560px; }
+.org-reg { border: 1px solid var(--border); border-radius: 12px; padding: 4px 14px 14px; margin: 12px 0 0; min-width: 0; }
+.org-reg legend { padding: 0 6px; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.org-step { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.org-reg-fixed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--grad-soft); margin-top: 6px; }
+.org-reg-fixed .pill { margin-left: auto; }
+.org-reg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.org-reg-grid > div { min-width: 0; }
+.org-key-input { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
+.org-consent { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-weight: 400; line-height: 1.4; cursor: pointer; }
+.org-consent input { width: auto; margin-top: 3px; flex: none; }
+@media (max-width: 560px) { .org-reg-grid { grid-template-columns: 1fr; } }
 @media (max-width: 820px) {
   .org-auth { grid-template-columns: 1fr; }
   .org-auth-card { justify-self: stretch; max-width: none; }
