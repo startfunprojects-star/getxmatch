@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">getxmatch</string>
+    <!-- The site the app opens. Change it and rebuild to point the app elsewhere. -->
+    <string name="app_url">https://getxmatch.com/</string>
+    <!-- Links to this domain (and its subdomains) stay inside the app; all others open in the browser. -->
+    <string name="app_host">getxmatch.com</string>
+</resources>
