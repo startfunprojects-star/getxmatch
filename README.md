@@ -142,12 +142,12 @@ self-host on a single VPS: no external database or storage service required.
   member by overall points, built from their ratings, friends, quiz activity
   and more. Every quiz belongs to one category the admin picks — **The Grand
   Polymath**, **The Think Tank**, **The Wordsmith**, **The Knowledge Vault** or
-  **Others** — and each category except Others has its own board, ranked by the best attempt at each of
+  **Others** — and each category except Others has its own board, ranked by the latest attempt at each of
   its quizzes minus the penalties taken on them (`src/points.js`,
   `src/quizCategories.js`). Points have no floor and can go negative: a quiz
-  stopped for leaving full screen costs 10, and **every reattempt of a quiz
-  costs 10 points as soon as it starts** (resuming an unfinished attempt is
-  free; the best attempt still counts). Users can send a **friend request** to
+  stopped for leaving full screen costs 10, and **every reattempt
+  costs 30 points for a standard quiz or 10 for a compatibility quiz as soon as
+  it starts** (resuming an unfinished attempt is free; the latest attempt counts). Users can send a **friend request** to
   anyone directly from a leaderboard.
 - **Recent Events** — a unified activity feed aggregating new friendships,
   recent chats and quiz attempts, plus **admin-curated announcements**. Friend

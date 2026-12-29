@@ -9789,7 +9789,7 @@
 
   async function renderLeaderboard() {
     const main = openMainView();
-    main.appendChild(sectionShell('Leaderboard', 'Kings & Queens ranks everyone by overall points. The four quiz boards rank members by the points they earned in that category’s quizzes. Points can go below zero: a stopped quiz and every quiz reattempt cost 10 points. Earn points from quizzes, ratings, Highway likes, friends and accepted friend requests (the sender pays your friend fee, you earn double), polls (5 per poll), compatibility links (10 for sharing, 5 for answering) and followers (1 each).'));
+    main.appendChild(sectionShell('Leaderboard', 'Kings & Queens ranks everyone by overall points. The four quiz boards rank members by the points they earned in that category’s quizzes. Points can go below zero: a stopped quiz costs 10 points, and every reattempt costs 30 points for a standard quiz or 10 for a compatibility quiz. Earn points from quizzes, ratings, Highway likes, friends and accepted friend requests (the sender pays your friend fee, you earn double), polls (5 per poll), compatibility links (10 for sharing, 5 for answering) and followers (1 each).'));
     const body = main.querySelector('#sectionBody');
     let boards;
     try {
