@@ -91,7 +91,21 @@
   function el(html) {
     const t = document.createElement('template');
     t.innerHTML = html.trim();
+    linkLabels(t.content);
     return t.content.firstElementChild;
+  }
+  // Ties each <label> to the field right after it, so tapping the label focuses
+  // the field and screen readers announce its name. Labels that already have a
+  // `for` or wrap their field are left alone.
+  let fieldSeq = 0;
+  function linkLabels(node) {
+    node.querySelectorAll('label:not([for])').forEach((label) => {
+      const field = label.nextElementSibling;
+      if (!field || !field.matches('input:not([type="hidden"]), select, textarea')) return;
+      if (label.querySelector('input, select, textarea')) return;
+      if (!field.id) field.id = 'fld' + (++fieldSeq);
+      label.htmlFor = field.id;
+    });
   }
   function fmtTime(ts) {
     const d = new Date(ts);
@@ -819,7 +833,7 @@
             <input name="password" type="password" autocomplete="current-password" required />
             <div class="forgot-row"><a href="#" id="forgotLink">Forgot password?</a></div>
           `}
-          <div class="msg" id="authMsg"></div>
+          <div class="msg" id="authMsg" role="alert"></div>
           <button class="primary" type="submit" style="width:100%;margin-top:18px">
             ${mode === 'login' ? 'Log in' : 'Sign up'}
           </button>
@@ -927,7 +941,7 @@
           <label>Username or email</label>
           <input name="identifier" autocomplete="username" required />
           <p class="hint">We'll email a 6-digit code to the address on your account.</p>
-          <div class="msg" id="fpMsg"></div>
+          <div class="msg" id="fpMsg" role="alert"></div>
           <button class="primary" type="submit" style="width:100%;margin-top:14px">Email me a code</button>
         </form>
         <form id="fpReset" hidden>
@@ -939,7 +953,7 @@
           <input name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required />
           <label>Repeat new password</label>
           <input name="password2" type="password" autocomplete="new-password" minlength="8" required />
-          <div class="msg" id="fpMsg2"></div>
+          <div class="msg" id="fpMsg2" role="alert"></div>
           <button class="primary" type="submit" style="width:100%;margin-top:14px">Set new password</button>
           <div class="auth-toggle"><a href="#" id="fpAgain">Send a new code</a></div>
         </form>
@@ -998,7 +1012,7 @@
           <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
                  placeholder="123456" required
                  style="letter-spacing:8px;text-align:center;font-size:22px" />
-          <div class="msg" id="otpMsg"></div>
+          <div class="msg" id="otpMsg" role="alert"></div>
           <button class="primary" type="submit" style="width:100%;margin-top:18px">Verify &amp; create account</button>
         </form>
         <div class="auth-toggle">
@@ -1311,7 +1325,7 @@
             </div>
             <div>
               <button class="ghost small" id="myProfileBtn" title="My profile & gallery">Profile</button>
-              <button class="ghost small" id="logoutBtn" title="Log out">Exit</button>
+              <button class="ghost small" id="logoutBtn" >Log out</button>
             </div>
           </div>
           <div class="nav">
@@ -1837,16 +1851,50 @@
   function openModal(title, bodyHtml) {
     const overlay = el(`
       <div class="modal-overlay">
-        <div class="modal-card">
-          <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn small modal-x" title="Close">✕</button></div>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1">
+          <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn small modal-x" title="Close" aria-label="Close">✕</button></div>
           <div class="modal-body">${bodyHtml}</div>
         </div>
       </div>`);
-    const close = () => overlay.remove();
+    const card = overlay.querySelector('.modal-card');
+    const closeBtn = overlay.querySelector('.modal-x');
+    const opener = document.activeElement;
+    const close = () => {
+      if (!overlay.isConnected) return;
+      const hadFocus = overlay.contains(document.activeElement) || document.activeElement === document.body;
+      overlay.remove();
+      document.removeEventListener('keydown', onKey, true);
+      // Put the keyboard back where it was before the pop-up opened.
+      if (hadFocus && opener && opener.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    };
+    // Escape closes the top pop-up (through ✕, so it does whatever ✕ does) and
+    // Tab stays inside it.
+    function onKey(e) {
+      if (!overlay.isConnected) return document.removeEventListener('keydown', onKey, true);
+      const open = document.querySelectorAll('.modal-overlay');
+      if (open[open.length - 1] !== overlay || e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation(); // not also a viewer underneath
+        closeBtn.click();
+      } else if (e.key === 'Tab') {
+        const items = [...card.querySelectorAll('a[href], button, input, select, textarea, [tabindex="0"], [contenteditable="true"]')]
+          .filter((x) => !x.disabled && x.getClientRects().length);
+        const first = items[0];
+        const last = items[items.length - 1];
+        const at = document.activeElement;
+        const outside = !card.contains(at) || at === card;
+        if (!first) e.preventDefault();
+        else if (e.shiftKey && (at === first || outside)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (at === last || !card.contains(at))) { e.preventDefault(); first.focus(); }
+      }
+    }
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-    overlay.querySelector('.modal-x').addEventListener('click', close);
+    closeBtn.addEventListener('click', close);
+    document.addEventListener('keydown', onKey, true);
     document.body.appendChild(overlay);
-    return { card: overlay.querySelector('.modal-card'), close };
+    card.focus({ preventScroll: true });
+    return { card, close };
   }
 
   // Register a group as an open tab and remember its current shape.
