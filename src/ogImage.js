@@ -302,6 +302,7 @@ const TRACK = [239, 233, 220];
 const VOTE_MALE = [59, 111, 182]; // #3b6fb6
 const VOTE_FEMALE = [181, 72, 122]; // #b5487a
 const VOTE_OTHER = [138, 143, 154]; // #8a8f9a
+const VOTE_ALL = [31, 78, 140]; // #1f4e8c — too few votes to split by gender
 
 // Blend `rgb` over `base` at `a` (0..1) — mirrors the page's color-mix() bars.
 function mix(rgb, base, a) {
@@ -329,7 +330,7 @@ function fitText(text, scale, maxW) {
 
 const clean = (t) => String(t || '').toUpperCase().replace(/\s+/g, ' ').trim();
 
-// poll = { question, options: [str], counts: [n], genders: [{male,female,other}],
+// poll = { question, options: [str], counts: [n], genders: [{male,female,other}|null],
 //          total, closed }. Returns a PNG Buffer.
 function renderPollCard(poll, cacheKey) {
   if (cacheKey && cache.has(cacheKey)) return cache.get(cacheKey);
@@ -396,13 +397,13 @@ function renderPollCard(poll, cacheKey) {
     // Filled portion, split by gender.
     const fillW = Math.round((maxW * n) / Math.max(1, total));
     if (fillW > 0) {
-      const g = (poll.genders && poll.genders[i]) || { male: 0, female: 0, other: n };
-      const parts = [[g.male, VOTE_MALE], [g.female, VOTE_FEMALE], [g.other, VOTE_OTHER]].filter(([k]) => k > 0);
+      const g = poll.genders && poll.genders[i];
+      const parts = (g ? [[g.male, VOTE_MALE], [g.female, VOTE_FEMALE], [g.other, VOTE_OTHER]] : [[n, VOTE_ALL]]).filter(([k]) => k > 0);
       const sum = parts.reduce((a, [k]) => a + k, 0) || 1;
       let x = left;
       parts.forEach(([k, col], pi) => {
         const w = pi === parts.length - 1 ? left + fillW - x : Math.round((fillW * k) / sum);
-        fillRect(c, x, by, w, barH, mix(col, TRACK, 0.55));
+        fillRect(c, x, by, w, barH, mix(col, TRACK, g ? 0.55 : 0.35));
         x += w;
       });
       // Re-clip the bar's corners back to the panel colour.
@@ -421,11 +422,12 @@ function renderPollCard(poll, cacheKey) {
     drawText(c, `+ ${more} MORE OPTION${more === 1 ? '' : 'S'}`, left + 18, textY(by), tScale, MUTED);
   }
 
-  // Footer: brand on the left, colour legend on the right.
+  // Footer: brand on the left, colour legend (when bars are split) on the right.
   const fy = H - 96;
   drawText(c, 'GETXMATCH.COM', left, fy, 4, MUTED);
   let lx = right;
-  for (const [name, col] of [['OTHER', VOTE_OTHER], ['FEMALE', VOTE_FEMALE], ['MALE', VOTE_MALE]]) {
+  const split = (poll.genders || []).some(Boolean);
+  for (const [name, col] of !split ? [] : [['OTHER', VOTE_OTHER], ['FEMALE', VOTE_FEMALE], ['MALE', VOTE_MALE]]) {
     const tw = textWidth(name, 3);
     lx -= tw;
     drawText(c, name, lx, fy + 3, 3, MUTED);

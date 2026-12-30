@@ -76,7 +76,7 @@
     var closed = root.getAttribute('data-closed') === '1';
 
     function barSegs(g) {
-      g = g || { male: 0, female: 0, other: 0 };
+      if (!g) return '<span class="gx-seg gx-seg-all"></span>'; // too few votes to split
       var parts = [['male', g.male, 'Male'], ['female', g.female, 'Female'], ['other', g.other, 'Other / unspecified']];
       var html = '';
       for (var j = 0; j < parts.length; j++) {
@@ -104,6 +104,8 @@
         var mine = poll.myVote === i;
         btns[i].classList.toggle('mine', mine);
       }
+      var legend = root.querySelector('.gx-legend');
+      if (legend) legend.hidden = !(poll.genders || []).some(Boolean);
       var totalEl = document.querySelector('.gx-total');
       if (totalEl) totalEl.textContent = total + ' vote' + (total === 1 ? '' : 's') + ' so far';
     }

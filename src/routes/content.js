@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const express = require('express');
 
 const db = require('../db');
+const { pollTally } = require('../pollTally');
 const { requireAuth } = require('../auth');
 const { broadcastLeaderboardChange } = require('../socket');
 const { quizStats } = require('../quizStats');
@@ -648,27 +649,10 @@ function forfeitChallenge(sess) {
 
 function pollPayload(row, viewerId) {
   const options = parseJson(row.options, []);
-  const counts = new Array(options.length).fill(0);
-  // Per-option gender split so the client can colour votes Male / Female.
-  const genders = options.map(() => ({ male: 0, female: 0, other: 0 }));
-  db.prepare(
-    `SELECT v.option_index AS oi, p.gender AS gender
-       FROM poll_votes v LEFT JOIN profiles p ON p.user_id = v.user_id
-      WHERE v.poll_id = ?`
-  )
-    .all(row.id)
-    .forEach((r) => {
-      const i = r.oi;
-      if (!(i >= 0 && i < counts.length)) return;
-      counts[i] += 1;
-      if (r.gender === 'Male') genders[i].male += 1;
-      else if (r.gender === 'Female') genders[i].female += 1;
-      else genders[i].other += 1;
-    });
+  const { counts, total, genders } = pollTally(row.id, options);
   const mine = db
     .prepare('SELECT option_index FROM poll_votes WHERE poll_id = ? AND user_id = ?')
     .get(row.id, viewerId);
-  const total = counts.reduce((a, b) => a + b, 0);
   return {
     id: row.id,
     question: row.question,

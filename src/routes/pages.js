@@ -19,6 +19,7 @@ const settings = require('../settings');
 const ads = require('../ads');
 const hw = require('../highway');
 const blogs = require('../blogs');
+const { pollTally } = require('../pollTally');
 const ogImage = require('../ogImage');
 const { quizStats, timeLabel, fmtDuration } = require('../quizStats');
 const { typeLabel, isOpen, hasBadge, isGraded } = require('../quizTypes');
@@ -159,6 +160,7 @@ function notFound(res, kind) {
   const bodyHtml = `
 <h1>Page not found</h1>
 <p class="lede">Sorry, that ${esc(kind || 'page')} doesn’t exist or may have been removed.</p>
+<p>Try the <a href="/highway">Highway</a>, <a href="/quizzes">quizzes</a>, <a href="/polls">polls</a> or <a href="/blog">blog</a>.</p>
 <a class="cta" href="/">Go to getxmatch →</a>`;
   res.status(404).send(renderDocument({ seoDescriptor, jsonLd: null, bodyHtml, signedIn: signedIn(res) }));
 }
@@ -196,6 +198,8 @@ const ATTEMPT_STYLE = `<style>
 .gx-opt:disabled { cursor: default; opacity: .9; }
 .gx-opt-bar { position: absolute; inset: 0 auto 0 0; width: 0; display: flex; background: color-mix(in srgb, var(--accent) 12%, transparent); transition: width .3s ease; }
 .gx-seg { height: 100%; min-width: 0; }
+.gx-seg-all { flex-grow: 1; background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.gx-legend[hidden] { display: none; }
 .gx-seg-male { background: color-mix(in srgb, var(--vote-male) 42%, transparent); }
 .gx-seg-female { background: color-mix(in srgb, var(--vote-female) 42%, transparent); }
 .gx-seg-other { background: color-mix(in srgb, var(--vote-other) 42%, transparent); }
@@ -373,8 +377,8 @@ router.get('/api/showcase', (req, res) => {
       meta: `${st.questionCount} question${st.questionCount === 1 ? '' : 's'} · ${timeLabel(st)}`,
     };
   });
-  const polls = db.prepare('SELECT id, question, seo FROM polls WHERE closed = 0 ORDER BY created_at DESC LIMIT 3').all().map((r) => ({
-    title: r.question, path: itemPath('polls', r.id, parseJson(r.seo, {}).slug || r.question), meta: 'Open for voting',
+  const polls = db.prepare('SELECT id, question, seo, (SELECT COUNT(*) FROM poll_votes v WHERE v.poll_id = polls.id) AS votes FROM polls WHERE closed = 0 ORDER BY created_at DESC LIMIT 3').all().map((r) => ({
+    title: r.question, path: itemPath('polls', r.id, parseJson(r.seo, {}).slug || r.question), meta: r.votes ? votesLabel(r.votes) : 'Be the first to vote',
   }));
   res.json({ quizzes, polls });
 });
@@ -590,34 +594,11 @@ function shareBarHtml(url, text, imageAbs, imagePath) {
 </section>`;
 }
 
-function pollTally(id, options) {
-  const counts = new Array(options.length).fill(0);
-  // Split each option's votes by voter gender (Male / Female / other) so the
-  // result bars can be coloured accordingly.
-  const genders = options.map(() => ({ male: 0, female: 0, other: 0 }));
-  db.prepare(
-    `SELECT v.option_index AS oi, p.gender AS gender
-       FROM poll_votes v LEFT JOIN profiles p ON p.user_id = v.user_id
-      WHERE v.poll_id = ?`
-  )
-    .all(id)
-    .forEach((r) => {
-      const i = r.oi;
-      if (!(i >= 0 && i < counts.length)) return;
-      counts[i] += 1;
-      if (r.gender === 'Male') genders[i].male += 1;
-      else if (r.gender === 'Female') genders[i].female += 1;
-      else genders[i].other += 1;
-    });
-  const total = counts.reduce((a, b) => a + b, 0);
-  return { counts, total, genders };
-}
-
 // Coloured, hover-labelled segments for one option's result bar. Each gender
 // gets a slice sized by its share of that option's votes; the title attribute
 // reveals the exact Male / Female / other breakdown on hover.
 function voteBarSegs(g) {
-  g = g || { male: 0, female: 0, other: 0 };
+  if (!g) return '<span class="gx-seg gx-seg-all"></span>'; // too few votes to split
   return [
     ['male', g.male, 'Male'],
     ['female', g.female, 'Female'],
@@ -632,19 +613,21 @@ function voteBarSegs(g) {
 }
 
 // Small legend explaining the vote colours.
-const VOTE_LEGEND = `<p class="gx-legend"><span class="gx-legend-item"><span class="gx-dot gx-seg-male"></span>Male</span><span class="gx-legend-item"><span class="gx-dot gx-seg-female"></span>Female</span><span class="gx-legend-item"><span class="gx-dot gx-seg-other"></span>Other</span></p>`;
+const voteLegend = (genders) => `<p class="gx-legend"${genders.some(Boolean) ? '' : ' hidden'}><span class="gx-legend-item"><span class="gx-dot gx-seg-male"></span>Male</span><span class="gx-legend-item"><span class="gx-dot gx-seg-female"></span>Female</span><span class="gx-legend-item"><span class="gx-dot gx-seg-other"></span>Other</span></p>`;
+
+const votesLabel = (n) => `${n} vote${n === 1 ? '' : 's'}`;
 
 router.get('/polls', (req, res) => {
-  const rows = db.prepare('SELECT id, question, options, closed, seo FROM polls ORDER BY created_at DESC').all();
+  const rows = db.prepare('SELECT id, question, closed, seo, (SELECT COUNT(*) FROM poll_votes v WHERE v.poll_id = polls.id) AS votes FROM polls ORDER BY created_at DESC').all();
   const items = rows.map((r) => {
     const s = parseJson(r.seo, {});
-    return { id: r.id, question: r.question, closed: !!r.closed, path: itemPath('polls', r.id, s.slug || r.question) };
+    return { id: r.id, question: r.question, closed: !!r.closed, votes: r.votes, path: itemPath('polls', r.id, s.slug || r.question) };
   });
   const cards = items.length
     ? joinWithInlineAds(items.map((it) => `
       <a class="card" href="${escAttr(it.path)}">
         <h3>${esc(it.question)}</h3>
-        <p class="meta">${it.closed ? 'Closed' : 'Open for voting'}</p>
+        <p class="meta">${it.closed ? `Closed · ${votesLabel(it.votes)}` : `${it.votes ? votesLabel(it.votes) : 'Be the first to vote'} · <strong class="gx-cue">Vote →</strong>`}</p>
       </a>`))
     : '<p class="empty">No polls published yet. Check back soon!</p>';
 
@@ -732,7 +715,7 @@ ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name: 'Polls', path: '/polls' }
 ${ATTEMPT_STYLE}
 <div id="gxAttempt" class="gx-attempt" data-kind="poll" data-id="${row.id}" data-logged="${loggedIn ? 1 : 0}"${row.closed ? ' data-closed="1"' : ''}>
   <div class="gx-opts">${optHtml}</div>
-  ${VOTE_LEGEND}
+  ${voteLegend(genders)}
   <p class="gx-hint">${hint}</p>
   <div class="gx-note" hidden></div>
 </div>
@@ -1111,7 +1094,7 @@ router.get('/about', (req, res) => {
     lede: `${SITE_NAME} is a lightweight social space for everyone — a friendly place to build a profile, discover people, play compatibility quizzes and chat in real time.`,
     bodyHtml: `
 <h2>What ${SITE_NAME} is</h2>
-<p>${SITE_NAME} brings together the parts of an online community that actually help people connect: a rich personal profile with a photo gallery, playful compatibility quizzes you can share, community polls, a blog, and fast one-to-one and group chat. It's designed to be simple, private and calm — no endless feeds, no ads chasing you around the web.</p>
+<p>${SITE_NAME} brings together the parts of an online community that actually help people connect: a rich personal profile with a photo gallery, playful compatibility quizzes you can share, community polls, a blog, and fast one-to-one and group chat. It's designed to be simple, private and calm. The Highway, our shared feed, shows posts that match your interests and tells you why you're seeing them.</p>
 <h2>What makes it different</h2>
 <ul>
   <li><strong>Verified accounts.</strong> Every account verifies an email before it's created.</li>
@@ -1167,7 +1150,7 @@ router.get('/how-it-works', (req, res) => {
 <h2>Privacy and safety</h2>
 <ul>
   <li>Your email address is never shown to other members.</li>
-  <li>Only friends can see each other's complete profile and chat. Followers see a preview (your newest 3 photos) and your profile updates on Recent Activity.</li>
+  <li>Only friends can see each other's complete profile and chat. Followers see a preview (your newest 3 photos) and your profile updates in Activity.</li>
   <li>Chat files are relayed live and never stored. Chat messages stay until you delete them.</li>
   <li>Members under 18 and adults can't contact each other: no requests, chat, follows, ratings, comments or gifts between them.</li>
   <li>You can ignore or report any member. Profiles that collect many reports are suspended for 7 days. Read our <a href="/safety">Safety guidelines</a> for more.</li>
@@ -1413,3 +1396,4 @@ ${body}
 });
 
 module.exports = router;
+module.exports.notFound = notFound; // server.js: any address nothing else answers

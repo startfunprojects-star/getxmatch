@@ -159,9 +159,13 @@ app.use(express.static(publicDir, { index: 'index.html' }));
 // Organization dashboards at /<slug> (only when an organization has that slug).
 app.use(orgRoutes.pages);
 
-// SPA fallback for non-API routes.
+// Addresses people guess for the sign-in page. The app itself lives at / only
+// (its sections are /#polls and so on), so anything else left over is a 404.
+app.get('/login', (req, res) => res.redirect(302, '/'));
+app.get(['/signup', '/register', '/join'], (req, res) => res.redirect(302, '/?signup=1'));
 app.get(/^(?!\/api|\/uploads).*/, (req, res) => {
-  res.sendFile(path.join(publicDir, 'index.html'));
+  if (/\.\w{1,5}$/.test(req.path)) return res.status(404).type('text/plain').send('Not found');
+  pageRoutes.notFound(res);
 });
 
 // Multer / generic error handler.

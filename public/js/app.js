@@ -92,7 +92,21 @@
     const t = document.createElement('template');
     t.innerHTML = html.trim();
     linkLabels(t.content);
+    // Form messages and toasts are read out when they appear.
+    t.content.querySelectorAll('.msg').forEach((m) => m.setAttribute('role', 'alert'));
+    t.content.querySelectorAll('.toast').forEach((m) => m.setAttribute('role', 'status'));
     return t.content.firstElementChild;
+  }
+  // A click target that isn't a button or link: reachable with Tab, and Enter or
+  // Space press it.
+  function onPress(node, fn) {
+    if (!node) return;
+    node.tabIndex = 0;
+    node.setAttribute('role', 'button');
+    node.addEventListener('click', fn);
+    node.addEventListener('keydown', (e) => {
+      if (e.target === node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fn(e); }
+    });
   }
   // Ties each <label> to the field right after it, so tapping the label focuses
   // the field and screen readers announce its name. Labels that already have a
@@ -820,7 +834,7 @@
             </section>
           </div>
         </aside>
-        <div class="auth-wrap"><div class="auth-card">
+        <main class="auth-wrap"><div class="auth-card">
         <h1 class="brand">get<span class="x">x</span>match</h1>
         <p class="auth-sub">${mode === 'login' ? 'Welcome back.' : 'Create your account.'}</p>
         <form id="authForm">
@@ -854,7 +868,7 @@
             ? `New here? <a href="#" id="toggleAuth">Create an account</a>`
             : `Already have an account? <a href="#" id="toggleAuth">Log in</a>`}
         </div>
-      </div></div>
+      </div></main>
       </div>
     `);
     root.appendChild(card);
@@ -962,7 +976,7 @@
   function renderForgot(prefill) {
     root.innerHTML = '';
     const card = el(`
-      <div class="auth-wrap"><div class="auth-card">
+      <main class="auth-wrap"><div class="auth-card">
         <h1 class="brand">get<span class="x">x</span>match</h1>
         <p class="auth-sub">Reset your password</p>
         <form id="fpStart">
@@ -986,7 +1000,7 @@
           <div class="auth-toggle"><a href="#" id="fpAgain">Send a new code</a></div>
         </form>
         <div class="auth-toggle"><a href="#" id="fpBack">Back to log in</a></div>
-      </div></div>
+      </div></main>
     `);
     root.appendChild(card);
     const start = card.querySelector('#fpStart');
@@ -1032,7 +1046,7 @@
   function renderOtp(email) {
     root.innerHTML = '';
     const card = el(`
-      <div class="auth-wrap"><div class="auth-card">
+      <main class="auth-wrap"><div class="auth-card">
         <h1 class="brand">get<span class="x">x</span>match</h1>
         <p class="auth-sub">Enter the 6-digit code we emailed to <strong>${esc(email)}</strong>.</p>
         <form id="otpForm">
@@ -1046,7 +1060,7 @@
         <div class="auth-toggle">
           Didn't get it? <a href="#" id="backToSignup">Start over</a>
         </div>
-      </div></div>
+      </div></main>
     `);
     root.appendChild(card);
 
@@ -1096,7 +1110,7 @@
     const selectedInterests = new Set(e.interests || []);
     root.innerHTML = '';
     const wrap = el(`
-      <div class="auth-wrap"><div class="auth-card editor" style="max-width:640px">
+      <main class="auth-wrap"><div class="auth-card editor" style="max-width:640px">
         <h1 style="font-size:24px;margin-bottom:2px">${firstTime ? 'Set up your profile' : 'Edit profile'}</h1>
         <p class="auth-sub">Fields marked <span class="req">*</span> are required. Everything else is optional.</p>
         <div class="avatar-picker">
@@ -1186,7 +1200,7 @@
             ${firstTime ? '' : '<button class="ghost" id="backBtn" type="button">Cancel</button>'}
           </div>
         </div>
-      </div></div>
+      </div></main>
     `);
     root.appendChild(wrap);
 
@@ -1815,7 +1829,7 @@
           </div>
         `);
         if (state.group && state.group.gid === g.id) row.classList.add('active');
-        row.addEventListener('click', () => openGroup(g.id));
+        onPress(row, () => openGroup(g.id));
       } else {
         row = el(`
           <div class="list-item${unread ? ' has-unread' : ''}" data-id="${u.id}">
@@ -1829,7 +1843,7 @@
         `);
         if (state.peer && state.peer.id === u.id) row.classList.add('active');
         // Only friends can chat: searching for anyone else opens their profile.
-        row.addEventListener('click', () => (state.tab === 'people' && !u.isFriend ? showProfile(u.username) : openChat(u)));
+        onPress(row, () => (state.tab === 'people' && !u.isFriend ? showProfile(u.username) : openChat(u)));
       }
       listEl.appendChild(row);
     });
@@ -1872,7 +1886,7 @@
         </div>
       `);
       if (state.peer && state.peer.id === u.id) row.classList.add('active');
-      row.addEventListener('click', () => openChat(u));
+      onPress(row, () => openChat(u));
       listEl.appendChild(row);
     });
   }
@@ -3499,7 +3513,7 @@
   // gets a slice sized by its share of that option's votes; the title reveals
   // the exact Male / Female / other breakdown on hover.
   function voteBarSegs(g) {
-    g = g || { male: 0, female: 0, other: 0 };
+    if (!g) return '<span class="vote-seg vote-seg-all"></span>'; // too few votes to split
     return [
       ['male', g.male, 'Male'],
       ['female', g.female, 'Female'],
@@ -7051,7 +7065,7 @@
         });
         row.appendChild(btn);
       }
-      row.addEventListener('click', () => { close(); showProfile(u.username); });
+      onPress(row, () => { close(); showProfile(u.username); });
       list.appendChild(row);
     });
     const search = body.querySelector('.follow-search');
@@ -7078,7 +7092,7 @@
         slot.innerHTML = '';
         const btn = f.isFollowing
           ? el('<button class="ghost following-btn" title="Unfollow">✓ Following</button>')
-          : el('<button class="ghost" title="Free — they earn a point, and you see a preview of their profile and their updates on Recent Activity.">➕ Follow</button>');
+          : el('<button class="ghost" title="Free — they earn a point, and you see a preview of their profile and their updates in Activity.">➕ Follow</button>');
         btn.addEventListener('click', async () => {
           if (f.isFollowing && !(await confirmBox(`Unfollow ${profile.displayName || '@' + profile.username}?`, 'Unfollow'))) return;
           btn.disabled = true;
@@ -7208,7 +7222,7 @@
           ${isMe ? '<div class="follow-fee-box" id="pvFriendFee"></div>' : ''}
           ${!isMe && profile.access !== 'full' ? `<div class="access-note">🔒 ${profile.access === 'follower'
             ? `You follow ${esc(profile.displayName)}, so you see a preview. Become friends to see the complete profile and to chat.`
-            : `Follow ${esc(profile.displayName)} to see a preview of their photos and their updates on Recent Activity. Become friends to see the complete profile and to chat.`}</div>` : ''}
+            : `Follow ${esc(profile.displayName)} to see a preview of their photos and their updates in Activity. Become friends to see the complete profile and to chat.`}</div>` : ''}
         </div>
 
         <div class="pro-grid">
@@ -8083,7 +8097,7 @@
     nameEl.appendChild(el(`<span class="hw-handle">@${esc(p.author.username)}</span>`));
     const goProfile = () => showProfile(p.author.username);
     nameEl.style.cursor = 'pointer';
-    nameEl.addEventListener('click', goProfile);
+    onPress(nameEl, goProfile);
     card.querySelector('.hw-avatar').addEventListener('click', goProfile);
 
     const bodyEl = card.querySelector('.hw-body');
@@ -8121,11 +8135,11 @@
     const foot = el(`
       <div class="hw-foot">
         <button class="hw-like${likes.mine ? ' on' : ''}" type="button" title="${p.mine ? 'You can’t like your own post' : 'Like this post'}"${p.mine && !likes.mine ? ' disabled' : ''}>
-          <span class="hw-like-ico">${likes.mine ? '❤️' : '🤍'}</span>
+          <span class="hw-like-ico" aria-hidden="true">${likes.mine ? '❤️' : '🤍'}</span> <span class="hw-like-t">${likes.mine ? 'Liked' : 'Like'}</span>
         </button>
         <button class="hw-like-n" type="button" title="See who liked this">${likesLabel(likes.count)}</button>
-        <button class="hw-comment-toggle" type="button" title="Show comments">
-          💬 <span class="hw-comment-n">${p.commentCount || ''}</span>
+        <button class="hw-comment-toggle" type="button" title="Show comments" aria-expanded="false">
+          <span aria-hidden="true">💬</span> <span class="hw-comment-n">${commentsLabel(p.commentCount)}</span>
         </button>
         ${p.mine ? '' : `<button class="hw-report" type="button" title="Report this post"${p.reported ? ' disabled' : ''}>🚩 ${p.reported ? 'Reported' : 'Report'}</button>`}
       </div>
@@ -8135,7 +8149,7 @@
     card.appendChild(commentsBox);
 
     const setCommentCount = (n) => {
-      foot.querySelector('.hw-comment-n').textContent = n || '';
+      foot.querySelector('.hw-comment-n').textContent = commentsLabel(n);
     };
 
     const likeBtn = foot.querySelector('.hw-like');
@@ -8147,6 +8161,7 @@
         const { likes: st } = await api.post('/api/highway/' + p.id + '/like', {});
         likeBtn.classList.toggle('on', st.mine);
         likeBtn.querySelector('.hw-like-ico').textContent = st.mine ? '❤️' : '🤍';
+        likeBtn.querySelector('.hw-like-t').textContent = st.mine ? 'Liked' : 'Like';
         foot.querySelector('.hw-like-n').textContent = likesLabel(st.count);
       } catch (e) { alert(e.message); }
       finally { likeBusy = false; }
@@ -8172,6 +8187,7 @@
     let loaded = false;
     cToggle.addEventListener('click', async () => {
       commentsBox.hidden = !commentsBox.hidden;
+      cToggle.setAttribute('aria-expanded', String(!commentsBox.hidden));
       if (commentsBox.hidden || loaded) return;
       loaded = true;
       await loadHighwayComments(commentsBox, p, setCommentCount);
@@ -8287,6 +8303,9 @@
     }
   }
 
+  function commentsLabel(n) {
+    return n ? `${n} comment${n === 1 ? '' : 's'}` : 'Comment';
+  }
   function likesLabel(n) {
     return n ? `${n} like${n === 1 ? '' : 's'}` : '';
   }
@@ -8349,7 +8368,7 @@
         </button>`);
       row.querySelector('b').textContent = u.id === (state.me && state.me.id) ? 'You' : u.displayName;
       row.querySelector('.hw-liker-name .hint').textContent = '@' + u.username;
-      row.addEventListener('click', () => { close(); showProfile(u.username); });
+      onPress(row, () => { close(); showProfile(u.username); });
       box.appendChild(row);
     });
   }
@@ -8531,7 +8550,7 @@
           </div>
         `);
         const u2 = encodeURIComponent(u.username);
-        row.querySelector('.req-id').addEventListener('click', () => showProfile(u.username));
+        onPress(row.querySelector('.req-id'), () => showProfile(u.username));
         row.querySelector('.avatar').addEventListener('click', () => showProfile(u.username));
         row.querySelector('.req-view').addEventListener('click', () => showProfile(u.username));
         row.querySelector('.req-accept').addEventListener('click', async () => {
@@ -8569,7 +8588,7 @@
           </div>
         `);
         const u2 = encodeURIComponent(u.username);
-        row.querySelector('.req-id').addEventListener('click', () => showProfile(u.username));
+        onPress(row.querySelector('.req-id'), () => showProfile(u.username));
         row.querySelector('.avatar').addEventListener('click', () => showProfile(u.username));
         row.querySelector('.req-view').addEventListener('click', () => showProfile(u.username));
         row.querySelector('.req-cancel').addEventListener('click', async () => {
@@ -8867,7 +8886,7 @@
         </div>
       `));
     });
-    optsBox.appendChild(el(VOTE_LEGEND_HTML));
+    if ((p.genders || []).some(Boolean)) optsBox.appendChild(el(VOTE_LEGEND_HTML));
     optsBox.appendChild(el(`<div class="hint" style="margin-top:8px">${p.total} vote${p.total === 1 ? '' : 's'}</div>`));
     const open = () => window.open(url, '_blank', 'noopener');
     card.addEventListener('click', open);
@@ -9233,7 +9252,7 @@
             </div>
           </div>`);
         item.querySelector('.c-author').textContent = c.author.displayName;
-        item.querySelector('.c-author').addEventListener('click', () => showProfile(c.author.username));
+        onPress(item.querySelector('.c-author'), () => showProfile(c.author.username));
         appendRichText(item.querySelector('.c-text'), c.body);
         const actions = item.querySelector('.c-actions');
         if (!isReply && form.isConnected) {
@@ -9978,9 +9997,36 @@
     return (v < 0 ? '−' : '') + Math.abs(v).toLocaleString();
   }
 
+  // Matches WEIGHTS and the penalties in src/points.js.
+  const HOW_POINTS_WORK = `
+    <details class="card lb-how">
+      <summary>How points work</summary>
+      <p><b>Kings &amp; Queens</b> counts every point. The other boards count only the quizzes in that category, using your latest attempt.</p>
+      <div class="lb-how-cols">
+        <div><h4>You earn</h4><ul>
+          <li>Quizzes: the points shown on each question</li>
+          <li>Winning a quiz challenge: the points the loser scored in it</li>
+          <li>Ratings: 5 each, plus 20 × your average</li>
+          <li>Friends: 8 each</li>
+          <li>Likes on your Highway posts: 4 each</li>
+          <li>Polls: 5 for each one you vote in</li>
+          <li>Compatibility links: 10 when someone answers yours, 5 for answering one (open links: 3 and 1)</li>
+          <li>Followers and blog likes: 1 each</li>
+          <li>Accepting a friend request: double the sender’s fee</li>
+        </ul></div>
+        <div><h4>You lose</h4><ul>
+          <li>A stopped quiz: 10</li>
+          <li>Retaking a standard quiz: 30</li>
+          <li>Retaking a compatibility quiz: 10</li>
+          <li>Your friend request being accepted: the fee shown on it</li>
+          <li>Losing a quiz challenge: the points you scored in it</li>
+        </ul><p class="hint">Points can go below zero.</p></div>
+      </div>
+    </details>`;
+
   async function renderLeaderboard() {
     const main = openMainView('leaderboard', SECTIONS.leaderboard[0]);
-    main.appendChild(sectionShell('Leaderboard', 'Kings & Queens ranks everyone by overall points. The four quiz boards rank members by the points they earned in that category’s quizzes. Points can go below zero: a stopped quiz costs 10 points, and every reattempt costs 30 points for a standard quiz or 10 for a compatibility quiz. Earn points from quizzes, ratings, Highway likes, friends and accepted friend requests (the sender pays your friend fee, you earn double), polls (5 per poll), compatibility links (10 for sharing, 5 for answering) and followers (1 each).'));
+    main.appendChild(sectionShell('Leaderboard', 'Earn points by taking quizzes, voting and making friends. The most points ranks first.'));
     const body = main.querySelector('#sectionBody');
     let boards;
     try {
@@ -9998,8 +10044,42 @@
       t.dataset.board = b.id;
       tabs.appendChild(t);
     });
+    const mine = el('<div></div>');
+    body.appendChild(mine);
     body.appendChild(tabs);
     body.appendChild(panel);
+    body.appendChild(el(HOW_POINTS_WORK));
+
+    // What a member's points come from, in words; nothing for what they lack.
+    const statsHtml = (r) => [
+      ['⭐', r.ratingAvg, 'rating'],
+      ['❤️', r.likes, r.likes === 1 ? 'like' : 'likes'],
+      ['👥', r.friends, r.friends === 1 ? 'friend' : 'friends'],
+      ['🧠', r.quizzes, r.quizzes === 1 ? 'quiz' : 'quizzes'],
+      ['📊', r.polls, r.polls === 1 ? 'poll' : 'polls'],
+      ['➕', r.followers, r.followers === 1 ? 'follower' : 'followers'],
+    ].filter(([, n]) => n).map(([ico, n, label]) =>
+      `<span class="lb-stat"><span aria-hidden="true">${ico}</span> <b>${fmtPoints(n)}</b> ${label}</span>`).join('');
+
+    // My own rank and points on the chosen board, and what the next place takes.
+    function myStanding(board, kq) {
+      const me = board.rows.find((r) => r.isMe);
+      if (!me) {
+        const card = el(`<div class="card lb-mine"><div class="lb-mine-main"><b>You’re not on this board yet.</b><div class="hint">Take one of its quizzes to join it.</div></div><button type="button" class="primary small">Browse quizzes</button></div>`);
+        card.querySelector('button').addEventListener('click', () => openExplore('quizzes'));
+        return card;
+      }
+      const above = board.rows.filter((r) => r.points > me.points).pop();
+      const gap = above ? above.points - me.points + 1 : 0;
+      return el(`<div class="card lb-mine">
+        <div class="lb-mine-fig"><b>#${me.rank}</b><span>of ${board.rows.length}</span></div>
+        <div class="lb-mine-fig"><b>${fmtPoints(me.points)}</b><span>${Math.abs(me.points) === 1 ? 'point' : 'points'}</span></div>
+        <div class="lb-mine-main">
+          <div>${above ? `${fmtPoints(gap)} more ${gap === 1 ? 'point' : 'points'} to pass #${above.rank}` : 'You’re at the top!'}</div>
+          ${kq ? `<div class="lb-stats">${statsHtml(me)}</div>` : ''}
+        </div>
+      </div>`);
+    }
 
     function paint() {
       const board = boards.find((b) => b.id === state.lbBoard);
@@ -10009,6 +10089,8 @@
         t.setAttribute('aria-selected', on ? 'true' : 'false');
       });
       const kq = board.id === 'kings_queens';
+      mine.innerHTML = '';
+      mine.appendChild(myStanding(board, kq));
       panel.innerHTML = '';
       const card = el(`
         <div class="lb-board card${kq ? ' lb-kq' : ''}">
@@ -10032,16 +10114,7 @@
             <div class="lb-id">
               <div class="name">${esc(r.displayName)}${r.isMe ? ' <span class="pill">you</span>' : ''}</div>
               <div class="handle">@${esc(r.username)}${r.country ? ' · ' + esc(r.country) : ''}</div>
-            </div>
-            <div class="lb-stats">
-              ${kq ? `
-              <span class="lb-stat" title="Average rating">⭐ <b>${r.ratingAvg || '—'}</b></span>
-              <span class="lb-stat" title="Likes received on the Highway">❤️ <b>${fmtPoints(r.likes || 0)}</b></span>
-              <span class="lb-stat" title="Friends">👥 <b>${fmtPoints(r.friends || 0)}</b></span>
-              <span class="lb-stat" title="Quizzes">🧠 <b>${fmtPoints(r.quizzes || 0)}</b></span>
-              <span class="lb-stat" title="Polls voted in">📊 <b>${fmtPoints(r.polls || 0)}</b></span>
-              <span class="lb-stat" title="Followers">➕ <b>${fmtPoints(r.followers || 0)}</b></span>` : `
-              <span class="lb-stat" title="Overall points (Kings &amp; Queens)">👑 <b>${fmtPoints(r.totalPoints)}</b> overall</span>`}
+              <div class="lb-stats">${kq ? statsHtml(r) : `<span class="lb-stat"><b>${fmtPoints(r.totalPoints)}</b> overall</span>`}</div>
             </div>
             <div class="lb-score${r.points < 0 ? ' neg' : ''}${r.rank <= 3 ? ' lb-score-' + r.rank : ''}" title="${kq ? `Overall points${r.penalty ? ` (${r.penalty} deducted for stopped quizzes and reattempts)` : ''}` : `Points in ${esc(board.label)} quizzes`}">
               <span class="lb-score-val">${fmtPoints(r.points)}</span><span class="lb-score-unit">${Math.abs(r.points) === 1 ? 'point' : 'points'}</span>
@@ -10049,7 +10122,7 @@
             <div class="lb-action"></div>
           </div>
         `);
-        row.querySelector('.lb-id').addEventListener('click', () => showProfile(r.username));
+        onPress(row.querySelector('.lb-id'), () => showProfile(r.username));
         row.querySelector('.avatar').addEventListener('click', () => showProfile(r.username));
         const fb = friendButtonEl(r.username, r.friendState, renderLeaderboard);
         if (fb) row.querySelector('.lb-action').appendChild(fb);

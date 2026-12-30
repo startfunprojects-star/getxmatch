@@ -513,6 +513,7 @@ button.me:hover, button.me.active { background: var(--bg-3); }
 
 /* Gender-coloured vote segments + legend (shared by chat & explore polls). */
 .vote-seg { height: 100%; min-width: 0; }
+.vote-seg-all { flex-grow: 1; background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .vote-seg-male { background: color-mix(in srgb, var(--vote-male) 45%, transparent); }
 .vote-seg-female { background: color-mix(in srgb, var(--vote-female) 45%, transparent); }
 .vote-seg-other { background: color-mix(in srgb, var(--vote-other) 45%, transparent); }
@@ -1186,6 +1187,11 @@ a.toast.toast-link { text-decoration: none; cursor: pointer; max-width: calc(100
 }
 .hw-foot .hw-like-n:hover { color: var(--accent); text-decoration: underline; }
 .hw-foot .hw-like-n:empty { display: none; }
+.hw-foot button { white-space: nowrap; }
+@media (max-width: 720px) {
+  .hw-foot { flex-wrap: wrap; gap: 6px 4px; }
+  .hw-foot .hw-like, .hw-foot .hw-comment-toggle, .hw-foot .hw-report { padding-left: 9px; padding-right: 9px; }
+}
 .hw-report {
   margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px;
   padding: 4px 8px; border-radius: 999px; cursor: pointer;
@@ -1335,11 +1341,20 @@ a.toast.toast-link { text-decoration: none; cursor: pointer; max-width: calc(100
 .lb-id { min-width: 0; flex: 1; cursor: pointer; }
 .lb-id .name { font-weight: 700; }
 .lb-id .handle { color: var(--muted); font-size: 13px; }
-.lb-stats { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); flex-wrap: wrap; justify-content: flex-end; }
-.lb-stat {
-  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px;
-  background: var(--bg-3); border: 1px solid var(--border); white-space: nowrap;
-}
+.lb-stats { display: flex; gap: 4px 12px; margin-top: 4px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.lb-stats:empty { display: none; }
+/* My own standing, above the boards. */
+.lb-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 14px 18px; margin-bottom: 14px; }
+.lb-mine-fig { display: flex; flex-direction: column; line-height: 1.15; }
+.lb-mine-fig b { font-family: var(--font-serif); font-size: 26px; font-variant-numeric: tabular-nums; }
+.lb-mine-fig span { color: var(--muted); font-size: 12.5px; }
+.lb-mine-main { flex: 1 1 200px; min-width: 0; }
+.lb-how { margin-top: 14px; padding: 14px 18px; }
+.lb-how summary { cursor: pointer; font-weight: 700; }
+.lb-how-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 28px; }
+.lb-how h4 { margin: 8px 0 4px; }
+.lb-how ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+.lb-stat { white-space: nowrap; }
 .lb-stat b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lb-rank-num {
   display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 999px;
@@ -1579,7 +1594,7 @@ a.toast.toast-link { text-decoration: none; cursor: pointer; max-width: calc(100
   .chat-activity-bar .activity-status { flex-basis: 100%; }
   .chat-activity-bar .activity-pick { flex: 1; justify-content: flex-end; }
   .access-note { margin: 0 16px 16px; }
-  .lb-stats { display: none; }
+  .lb-row .lb-stats { display: none; }
   /* Rank, avatar, name and score share the first row; the friend button drops
      to its own row so it never pushes past the card or over the score. */
   .lb-row { gap: 8px 10px; padding: 10px 8px; flex-wrap: wrap; }
