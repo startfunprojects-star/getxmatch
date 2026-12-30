@@ -8,11 +8,13 @@ self-host on a single VPS: no external database or storage service required.
 - **Sign up / log in** with a terms checkbox and **email OTP
   verification** — a 6-digit code is emailed on signup and the account is only
   created once the code is entered. Passwords are hashed (bcrypt); sessions use
-  a signed httpOnly JWT cookie. Signup also requires the member's **minimum
+  a signed httpOnly JWT cookie. Signup asks only for a username, email and
+  password; profile setup, right after it, requires the member's **minimum
   education** (School, Graduate, Masters, PhD, Post Doc), **education stream**
   (Arts, Commerce, Science (Math), Science (Biology)) and **working status**
   (Student, Working, Working Student); they're stored on the account, shown on
-  the profile and editable (still required) in the profile editor.
+  the profile and editable in the profile editor. Joining from a quiz or poll
+  page returns the member to that page (`/?next=`).
 - **Account settings** (⚙️ Account in the menu, or on your own profile):
   - **Forgot password** — "Forgot password?" on the login page emails a
     6-digit code to the account's address; entering it with a new password

@@ -70,10 +70,13 @@ function joinHighwayPosts(cards) {
   return out.join('');
 }
 
+// Whether the visitor has a session cookie: picks the header's account buttons.
+const signedIn = (res) => !!(res.req.cookies && res.req.cookies[config.cookieName]);
+
 // Send a content page with ad slots injected (header/footer/rails).
 function sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml, status, adPrefix }) {
   const a = withAds(bodyHtml, adPrefix);
-  const html = renderDocument({ seoDescriptor, jsonLd, bodyHtml: a.bodyHtml, railLeft: a.railLeft, railRight: a.railRight });
+  const html = renderDocument({ seoDescriptor, jsonLd, bodyHtml: a.bodyHtml, railLeft: a.railLeft, railRight: a.railRight, signedIn: signedIn(res) });
   if (status) res.status(status);
   res.send(html);
 }
@@ -157,7 +160,7 @@ function notFound(res, kind) {
 <h1>Page not found</h1>
 <p class="lede">Sorry, that ${esc(kind || 'page')} doesn’t exist or may have been removed.</p>
 <a class="cta" href="/">Go to getxmatch →</a>`;
-  res.status(404).send(renderDocument({ seoDescriptor, jsonLd: null, bodyHtml }));
+  res.status(404).send(renderDocument({ seoDescriptor, jsonLd: null, bodyHtml, signedIn: signedIn(res) }));
 }
 function humanDate(ms) {
   return new Date(ms || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
@@ -226,6 +229,10 @@ const ATTEMPT_STYLE = `<style>
 .gx-proctor-intro ul { margin: 0 0 14px; padding-left: 20px; color: var(--muted); }
 .gx-proctor-intro li { margin: 4px 0; }
 .gx-proctor-intro strong { color: var(--text); }
+.gx-proctor-intro .cta { margin: 4px 0 8px; }
+.gx-join { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; color: var(--muted); }
+.gx-rules { margin-top: 6px; border-top: 1px solid var(--border); }
+.gx-rules summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
 .gx-proctor-bar { display: flex; justify-content: space-between; gap: 12px; font-size: .85rem; color: var(--muted); border-bottom: 1px solid var(--border); padding: 0 0 10px; margin: 0 0 16px; }
 .gx-proctor-bar[hidden], .gx-proctor-warn[hidden] { display: none; }
 .gx-proctor-strikes.warned { color: var(--accent); font-weight: 700; }
@@ -246,7 +253,8 @@ const ATTEMPT_STYLE = `<style>
 .gx-cam-row { display: flex; align-items: center; gap: 10px; }
 .gx-cam { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); background: #000; transform: scaleX(-1); flex: none; }
 .gx-cam[hidden] { display: none; }
-.gx-proctor-intro .gx-cam { display: block; width: 120px; height: 90px; margin: 0 0 12px; }
+.gx-proctor-intro .gx-cam:not([hidden]) { display: block; } /* not before the camera is on */
+.gx-proctor-intro .gx-cam { width: 120px; height: 90px; margin: 0 0 12px; }
 .gx-attempt.gx-cam-blocked #gxQuizForm, .gx-attempt.gx-cam-blocked .gx-step { filter: blur(22px); pointer-events: none; user-select: none; -webkit-user-select: none; }
 .gx-cam-block { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--bg) 35%, transparent); }
 .gx-cam-block[hidden] { display: none; }
@@ -355,6 +363,22 @@ const QUIZ_CARD_STYLE = `<style>
 .gx-top-empty { margin: 0; color: var(--muted); font-size: 13px; }
 </style>`;
 
+// GET /api/showcase — public: the newest quizzes and open polls, shown beside
+// the sign-in form (public/js/app.js) so visitors see what the site offers.
+router.get('/api/showcase', (req, res) => {
+  const quizzes = db.prepare('SELECT id, title, questions, negative_marks, type, seo FROM quizzes ORDER BY created_at DESC LIMIT 3').all().map((r) => {
+    const st = quizStats(r);
+    return {
+      title: r.title, path: itemPath('quizzes', r.id, parseJson(r.seo, {}).slug || r.title),
+      meta: `${st.questionCount} question${st.questionCount === 1 ? '' : 's'} · ${timeLabel(st)}`,
+    };
+  });
+  const polls = db.prepare('SELECT id, question, seo FROM polls WHERE closed = 0 ORDER BY created_at DESC LIMIT 3').all().map((r) => ({
+    title: r.question, path: itemPath('polls', r.id, parseJson(r.seo, {}).slug || r.question), meta: 'Open for voting',
+  }));
+  res.json({ quizzes, polls });
+});
+
 router.get('/quizzes', (req, res) => {
   const rows = db.prepare('SELECT id, title, description, questions, negative_marks, type, category, seo, updated_at FROM quizzes ORDER BY created_at DESC').all();
   const items = rows.map((r) => {
@@ -405,6 +429,9 @@ router.get('/quizzes/:id/:slug?', optionalAuth, (req, res, next) => {
   if (chk.redirect) return res.redirect(301, chk.redirect);
 
   const loggedIn = !!req.user;
+  // Signing in from here comes back to this quiz, with its challenge if any.
+  const challenge = /^[\w.-]+$/.test(String(req.query.challenge || '')) ? `?challenge=${req.query.challenge}` : '';
+  const backHere = encodeURIComponent(chk.canonical + challenge);
   const questions = parseJson(row.questions, []);
   // Per-question points, as set by the admin (0 = none).
   const qPoints = (q) => (Number.isInteger(q.points) && q.points > 0 ? q.points : 0);
@@ -447,7 +474,7 @@ router.get('/quizzes/:id/:slug?', optionalAuth, (req, res, next) => {
         ? (open ? 'Answer every question, then submit to get a link any member can answer — see your compatibility with each of them.'
           : compat ? 'Answer every question, then submit to get a private link to compare with someone.'
           : 'Answer every question correctly and in time to earn its points, then share a link to challenge someone — the winner takes the loser’s points.')
-        : 'Register or sign in to attempt this quiz.');
+        : '');
   const bodyHtml = `
 ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name: 'Quizzes', path: '/quizzes' }, { name: row.title, path: chk.canonical }])}
 ${row.category ? `<span class="gx-type gx-cat">${esc(categoryLabel(row.category))}</span> ` : ''}${compat ? `<span class="gx-type">${esc(typeLabel(row.type))}</span>` : ''}
@@ -457,8 +484,18 @@ ${ATTEMPT_STYLE}
 ${hasQuestions ? `
 <div id="gxAttempt" class="gx-attempt" data-kind="quiz" data-id="${row.id}" data-logged="${loggedIn ? 1 : 0}">
   <div class="gx-proctor-intro">
-    <h2>This quiz runs in full screen</h2>
-    <p class="gx-proctor-sum">${questions.length} question${questions.length === 1 ? '' : 's'}${totalPoints ? ` · up to ${totalPoints} points` : ''}</p>
+    <h2>Before you start</h2>
+    <ul class="gx-facts">
+      <li><strong>${questions.length} question${questions.length === 1 ? '' : 's'} · ${esc(timeLabel(quizStats(row)))}</strong>${totalPoints ? ` Up to ${totalPoints} points.` : ''}</li>
+      <li><strong>Camera on.</strong> It checks for phones and other people; nothing is recorded or uploaded. Seeing a phone three times stops the quiz, with the same penalty as leaving twice.</li>
+      <li><strong>Full screen.</strong> Leaving once gives a warning. Leaving twice stops the quiz, costs 10 points and locks it for 24 hours.</li>
+      <li><strong>One free attempt.</strong> Each retake costs ${graded ? 30 : 10} points.</li>
+    </ul>
+    <video class="gx-cam gx-cam-intro" muted playsinline autoplay hidden></video>
+    ${loggedIn ? '' : `<p class="gx-join"><a class="cta" href="${escAttr('/?signup=1&next=' + backHere)}">Join free to play</a> <span>Already a member? <a href="${escAttr('/?next=' + backHere)}">Log in</a></span></p>`}
+    <button type="button" class="cta gx-start"${loggedIn ? '' : ' style="display:none"'}>Start quiz in full screen</button>
+    <details class="gx-rules">
+      <summary>Full rules</summary>
     <ul>
       <li>The quiz opens in full screen and must stay there until you submit.</li>
       <li>Questions come one at a time. Each shows its points and time limit — ${graded ? 'answer correctly' : 'answer'} before the timer runs out to earn its points${graded ? ' (a wrong answer earns none)' : ''}. When time is up, the question is skipped${negMarks ? ` and <strong>${negMarks} point${negMarks === 1 ? ' is' : 's are'} deducted (negative marking)</strong>` : ' and earns nothing (no negative marking)'}.</li>
@@ -470,9 +507,7 @@ ${hasQuestions ? `
       ${open ? `<li>This is an open compatibility quiz: when you finish, you get a link to share that stays active for 24 hours. Any registered member can answer it — you see your compatibility with each of them, and each of them sees only their own result with you. You earn 3 points for every member who answers, and they earn 1.</li>` : ''}
       ${graded ? `<li>When you finish, you get a challenge link that stays active for 24 hours. Only your first attempt gives a challenge link. One member who hasn't taken this quiz can accept it and plays it in full screen with the same timers. <strong>Whoever scores more points wins the other's points for this quiz</strong>; a tie moves no points.</li>` : ''}
       ${compat && !open ? `<li>This is a compatibility quiz: when you finish, you get a link to share that stays active for 24 hours. When a signed-in member answers it, you both see your compatibility results — you earn 10 points and they earn 5.</li>` : ''}
-    </ul>
-    <video class="gx-cam gx-cam-intro" muted playsinline autoplay hidden></video>
-    <button type="button" class="cta gx-start">Start quiz in full screen</button>
+    </ul>    </details>
   </div>
   <div class="gx-proctor-bar" hidden><span class="gx-cam-row"><video class="gx-cam gx-cam-live" muted playsinline autoplay></video><span>Full-screen quiz · camera on</span></span><span class="gx-proctor-strikes"></span></div>
   <div class="gx-step" hidden>
@@ -801,7 +836,7 @@ ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name: 'Blog', path: '/blog' }, 
 ${cover ? `<img class="cover" src="${escAttr(cover)}" alt="${escAttr(r.title)}" />` : ''}
 <article class="post">${paras || `<p>${esc(r.excerpt || '')}</p>`}</article>
 ${ads.slotHtml('content_inline')}
-<a class="cta" href="/">Join getxmatch →</a>`;
+<a class="cta" href="/?signup=1">Join getxmatch →</a>`;
   sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml });
 });
 
@@ -858,7 +893,7 @@ router.get('/highway', (req, res) => {
 ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name: 'Highway', path: '/highway' }])}
 <h1>🌊 Highway</h1>
 <p class="lede">The community pool — members share text, images, links and videos.</p>
-<a class="cta" href="/">Join getxmatch to post &amp; connect →</a>
+<a class="cta" href="/?signup=1">Join getxmatch to post &amp; connect →</a>
 ${cards}`;
   sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml, adPrefix: 'highway' });
 });
@@ -1031,7 +1066,7 @@ ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name, path: '/u/' + pr.username
   </div>
 </div>`;
 
-  res.send(renderDocument({ seoDescriptor, jsonLd, bodyHtml }));
+  res.send(renderDocument({ seoDescriptor, jsonLd, bodyHtml, signedIn: signedIn(res) }));
 });
 
 /* ===========================================================================
@@ -1063,8 +1098,8 @@ ${breadcrumbHtml(crumbs)}
 <div class="prose">
 ${bodyHtml}
 </div>
-<a class="cta" href="/">Join getxmatch — it's free →</a>`;
-  res.send(renderDocument({ seoDescriptor, jsonLd, bodyHtml: body }));
+<a class="cta" href="/?signup=1">Join getxmatch — it's free →</a>`;
+  res.send(renderDocument({ seoDescriptor, jsonLd, bodyHtml: body, signedIn: signedIn(res) }));
 }
 
 // ---- About -----------------------------------------------------------------
@@ -1094,7 +1129,7 @@ router.get('/about', (req, res) => {
 router.get('/how-it-works', (req, res) => {
   const steps = [
     ['Create your account', 'Sign up with a username and verify your email with a one-time code. Your email is never shown to anyone else. Joining with a friend’s referral link gets you 2 points to start.'],
-    ['Build your profile', 'Add your gender, date of birth and country, then pick your state and city, write a few words about yourself and choose as many areas of interest as you like. Add a display picture and a gallery of photos and short reels (videos up to 1 minute) — upload them, or shoot them with the built-in camera and add a caption with #tags, a location and background music.'],
+    ['Build your profile', 'Add your gender, date of birth, country, education and working status, then pick your state and city, write a few words about yourself and choose as many areas of interest as you like. Add a display picture and a gallery of photos and short reels (videos up to 1 minute) — upload them, or shoot them with the built-in camera and add a caption with #tags, a location and background music.'],
     ['Find your people on the Highway', 'The Highway is your personal feed and the first thing you see after signing in. It recommends posts about your areas of interest and the topics you like, from people you follow or have liked, and from members near you. Post text, pictures, videos and links — all your posts also stay on your profile timeline.'],
     ['Connect', 'Send friend requests, follow members, rate profiles and leave comments. Browse and search members, or send a request straight from a Highway post or the leaderboard.'],
     ['Take quizzes and vote in polls', 'Quizzes are played in full screen with a timer on each question, and every question you answer in time earns its points. Quizzes marked as a Compatibility Quiz also give you a share link that stays open for 24 hours — when someone answers it, you both see how much you have in common and both earn points. An Open Compatibility Quiz link can be answered by any member: you see your compatibility with everyone who answers, and each of them sees their own result with you.'],
@@ -1311,7 +1346,7 @@ ${breadcrumbHtml([{ name: 'Home', path: '/' }, { name: 'Search', path: '/search'
     style="width:100%;max-width:520px;padding:12px 16px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:16px" />
 </form>
 ${cards}`;
-  res.send(renderDocument({ seoDescriptor, jsonLd: null, bodyHtml }));
+  res.send(renderDocument({ seoDescriptor, jsonLd: null, bodyHtml, signedIn: signedIn(res) }));
 });
 
 /* ===========================================================================

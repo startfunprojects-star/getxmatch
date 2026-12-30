@@ -302,7 +302,7 @@ const PAGE_CSS = `
 *{box-sizing:border-box}
 ::selection{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--text)}
 *{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);border-radius:8px}
+:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 75%,transparent);border-radius:8px}
 body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,'Apple Color Emoji','Segoe UI Emoji',sans-serif;color:var(--text);line-height:1.65;-webkit-font-smoothing:antialiased;
   background:radial-gradient(1100px 620px at 100% -8%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 60%),radial-gradient(900px 520px at -8% 112%,color-mix(in srgb,var(--gold) 7%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
 a{color:var(--accent);text-decoration:none;transition:color .15s}a:hover{text-decoration:underline}
@@ -310,10 +310,13 @@ a{color:var(--accent);text-decoration:none;transition:color .15s}a:hover{text-de
 header.site{border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg2) 78%,transparent);position:sticky;top:0;z-index:20;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px)}
 header.site .wrap{display:flex;align-items:center;justify-content:space-between;height:62px;gap:16px}
 .brand{font-family:var(--serif);font-weight:700;font-size:22px;letter-spacing:.1px;color:var(--text)}.brand .x{color:var(--accent2);font-style:italic}
-nav.top a{color:var(--muted);font-weight:600;margin-left:18px;font-size:15px}
+nav.top{margin-left:auto}nav.top a{color:var(--muted);font-weight:600;margin-left:18px;font-size:15px}
 nav.top a:hover{color:var(--text);text-decoration:none}
-/* Phones: brand on its own row, the links beneath it in tidy left-aligned rows. */
-@media (max-width:640px){header.site .wrap{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:8px;row-gap:2px}nav.top{display:flex;flex-wrap:wrap;gap:0 16px;width:100%}nav.top a{margin-left:0;font-size:14px;padding:3px 0;white-space:nowrap}}
+/* Log in / Join free (or Open app, when signed in). */
+.acct{display:flex;align-items:center;gap:16px;flex:none;margin-left:6px}.acct a{font-weight:600;font-size:15px;white-space:nowrap}.acct a:hover{text-decoration:none}
+.acct a.join{background:var(--grad);color:#fff;font-weight:700;padding:8px 18px;border-radius:999px}.acct a.join:hover{filter:brightness(1.1)}
+/* Phones: brand and account buttons on the first row, the links beneath it in tidy left-aligned rows. */
+@media (max-width:760px){header.site .wrap{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:4px;row-gap:2px}nav.top{order:3;display:flex;flex-wrap:wrap;gap:0 16px;width:100%;margin-left:0}nav.top a{margin-left:0;font-size:14px;padding:8px 0;white-space:nowrap}.acct a{padding:8px 0}}
 main{padding:28px 0 56px}
 h1,h2,h3{font-family:var(--serif);letter-spacing:0}
 h1{font-size:34px;line-height:1.2;margin:.2em 0 .4em;font-weight:700}
@@ -333,6 +336,7 @@ a.card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--acc
 .opt:last-child{border-bottom:none}
 .bar{height:8px;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent2));margin-top:4px}
 .cta{display:inline-block;background:var(--grad);color:#fff;font-weight:700;padding:13px 24px;border-radius:999px;margin:18px 0;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 22%,transparent);transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+button.cta{border:0;font:inherit;font-weight:700;cursor:pointer}
 .cta:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 30%,transparent);filter:brightness(1.08)}
 .cover{width:100%;max-height:380px;object-fit:cover;border-radius:14px;margin:0 0 20px}
 article.post{font-size:17px}article.post p{margin:0 0 1em}
@@ -395,7 +399,8 @@ footer.site .fnav{line-height:2}
 //   jsonLd          object/array for structured data
 //   bodyHtml        the <main> inner markup (already escaped)
 //   railLeft/railRight  optional ad markup for the side rails (wide screens)
-function renderDocument({ seoDescriptor, jsonLd, bodyHtml, railLeft, railRight }) {
+//   signedIn        show "Open app" in the header instead of Log in / Join free
+function renderDocument({ seoDescriptor, jsonLd, bodyHtml, railLeft, railRight, signedIn }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -422,8 +427,10 @@ function renderDocument({ seoDescriptor, jsonLd, bodyHtml, railLeft, railRight }
         <a href="/polls">Polls</a>
         <a href="/blog">Blog</a>
         <a href="/how-it-works">How it works</a>
-        <a href="/">Open app</a>
       </nav>
+      <div class="acct">${signedIn
+        ? '<a class="join" href="/">Open app</a>'
+        : '<a href="/">Log in</a><a class="join" href="/?signup=1">Join free</a>'}</div>
     </div>
   </header>
   <main>

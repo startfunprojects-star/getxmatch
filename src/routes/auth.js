@@ -64,13 +64,14 @@ router.post('/signup/start', authLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
   const { education, educationStream, workStatus } = req.body;
-  if (!F.EDUCATION.includes(education)) {
+  // Asked for in profile setup (required there); older clients still send them here.
+  if (education && !F.EDUCATION.includes(education)) {
     return res.status(400).json({ error: 'Please select your minimum education.' });
   }
-  if (!F.EDUCATION_STREAM.includes(educationStream)) {
+  if (educationStream && !F.EDUCATION_STREAM.includes(educationStream)) {
     return res.status(400).json({ error: 'Please select your education stream.' });
   }
-  if (!F.WORK_STATUS.includes(workStatus)) {
+  if (workStatus && !F.WORK_STATUS.includes(workStatus)) {
     return res.status(400).json({ error: 'Please select your working status.' });
   }
 
@@ -109,7 +110,7 @@ router.post('/signup/start', authLimiter, async (req, res) => {
        expires_at = excluded.expires_at,
        created_at = excluded.created_at`
   ).run(emailLc, username, passwordHash, sha256(code), now + config.otpTtlMs, now, referralCode || null,
-    education, educationStream, workStatus);
+    education || null, educationStream || null, workStatus || null);
 
   try {
     await sendSignupOtp(emailLc, code);

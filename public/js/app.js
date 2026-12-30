@@ -717,6 +717,10 @@
   let pendingChatUser = null;
   // Deep-link intent from a shared profile link (/?view=<username>[&signup=1]).
   let pendingViewUser = null;
+  // The quiz or poll page a visitor came from (/?next=/quizzes/12/slug): they go
+  // back to it once signed in. Only this site's quiz and poll pages are accepted.
+  let pendingNext = null;
+  const NEXT_RE = /^\/(quizzes|polls)\/\d+(\/[^/?#\s\\]*)?(\?challenge=[\w.-]+)?$/;
 
   async function openChatByUsername(username) {
     if (!username) return;
@@ -733,6 +737,7 @@
     const wantSignup = params.get('signup') === '1';
     pendingChatUser = params.get('chat');
     pendingViewUser = params.get('view');
+    pendingNext = NEXT_RE.test(params.get('next') || '') ? params.get('next') : null;
     // A referral link (/?ref=CODE) opens sign-up with the code filled in.
     const ref = (params.get('ref') || '').trim().toUpperCase();
     if (ref) pendingReferral = ref;
@@ -800,8 +805,18 @@
             <a href="/blog">Blog</a>
             <a href="/how-it-works">How it works</a>
           </nav>
-          <div class="auth-activity-head">✨ Live activity on get<span class="x">x</span>match</div>
-          <div class="auth-activity-feed" id="authFeed"></div>
+          <div class="auth-intro">
+            <h2>Learn, quiz and connect</h2>
+            <p>Take timed quizzes, see how well you match with friends, vote in polls and chat with people who share your interests.</p>
+            ${mode === 'login' ? '<button class="primary" type="button" id="introJoin">Join free</button>' : ''}
+          </div>
+          <div class="auth-more">
+            <div class="auth-picks" id="authPicks"></div>
+            <section id="authLive" hidden>
+              <div class="auth-activity-head">✨ Live activity on get<span class="x">x</span>match</div>
+              <div class="auth-activity-feed" id="authFeed"></div>
+            </section>
+          </div>
         </aside>
         <div class="auth-wrap"><div class="auth-card">
         <h1 class="brand">get<span class="x">x</span>match</h1>
@@ -814,12 +829,6 @@
             <input name="email" type="email" autocomplete="email" placeholder="Your email address" required />
             <label>Password</label>
             <input name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
-            <label>Minimum education</label>
-            ${selectHtml('suEducation', OPT.education, '', 'Select your education', 'name="education" required')}
-            <label>Education stream</label>
-            ${selectHtml('suStream', OPT.educationStream, '', 'Select your stream', 'name="educationStream" required')}
-            <label>Working status</label>
-            ${selectHtml('suWork', OPT.workStatus, '', 'Select your working status', 'name="workStatus" required')}
             ${referralsOn ? `<label>Referral code <span class="hint">(optional)</span></label>
             <input name="referralCode" maxlength="16" autocomplete="off" placeholder="If someone referred you" value="${esc(pendingReferral)}" style="text-transform:uppercase" />` : ''}
             <div class="checkbox-row">
@@ -847,7 +856,15 @@
       </div>
     `);
     root.appendChild(card);
+    renderAuthPicks(card.querySelector('#authPicks'));
     renderAuthActivity(card.querySelector('#authFeed'));
+    const join = card.querySelector('#introJoin');
+    if (join) join.addEventListener('click', () => {
+      renderAuth('signup');
+      const first = root.querySelector('#authForm input');
+      first.focus({ preventScroll: true });
+      root.querySelector('.auth-card').scrollIntoView({ block: 'nearest' });
+    });
 
     const form = card.querySelector('#authForm');
     const msg = card.querySelector('#authMsg');
@@ -873,9 +890,6 @@
             username: fd.get('username'),
             email: fd.get('email'),
             password: fd.get('password'),
-            education: fd.get('education'),
-            educationStream: fd.get('educationStream'),
-            workStatus: fd.get('workStatus'),
             termsAccepted: fd.get('termsAccepted') === 'on',
             referralCode: String(fd.get('referralCode') || '').trim(),
           });
@@ -895,6 +909,21 @@
     });
   }
 
+  // Newest quizzes and open polls beside the sign-in form, so visitors see what
+  // is here before joining. Fetched once; switching log in / sign up reuses it.
+  let showcase = null;
+  async function renderAuthPicks(box) {
+    if (!showcase) showcase = api.get('/api/showcase').catch(() => { showcase = null; return {}; });
+    const { quizzes = [], polls = [] } = await showcase;
+    if (!box.isConnected) return;
+    const group = (title, all, items) => (items.length ? `
+      <section>
+        <div class="auth-picks-head"><h3>${title}</h3><a href="${all}">See all</a></div>
+        ${items.map((i) => `<a class="auth-pick" href="${esc(i.path)}"><b>${esc(i.title)}</b><span>${esc(i.meta)}</span></a>`).join('')}
+      </section>` : '');
+    box.innerHTML = group('Try a quiz', '/quizzes', quizzes) + group('Have your say', '/polls', polls);
+  }
+
   // Left column of the sign-in page: a public, text-only activity feed (the
   // shared server stream + announcements). Never shows uploaded images/GIFs or
   // real members. The sign-in page has no socket, so it polls the public feed
@@ -902,15 +931,12 @@
   // visitor sees the same rows updating continuously.
   async function renderAuthActivity(container) {
     if (!container) return;
-    container.innerHTML = '<div class="hint" style="padding:16px">Loading activity…</div>';
     let events = [];
     try { events = (await api.get('/api/events/public')).events || []; } catch (_e) { /* ignore */ }
     events = events.filter((e) => !e.image); // no image posts here
     if (!container.isConnected) return;
-    if (!events.length) {
-      container.innerHTML = '<div class="hint" style="padding:16px">Join to see what members are up to.</div>';
-      return;
-    }
+    if (!events.length) return; // the section stays hidden
+    container.closest('section').hidden = false;
     try { await loadAds(); } catch (_e) { /* ads are optional */ }
     const feed = el('<div class="feed"></div>');
     events.forEach((ev, i) => {
@@ -1314,6 +1340,11 @@
      APP SHELL
   ====================================================================== */
   function enterApp() {
+    if (pendingNext) {
+      const next = pendingNext;
+      pendingNext = null;
+      return location.replace(next);
+    }
     root.innerHTML = '';
     const shell = el(`
       <div class="shell" id="shell">

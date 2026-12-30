@@ -48,9 +48,13 @@
     note.hidden = false;
   }
   function promptRegister(action) {
+    // Come back to this page (and its challenge, if any) after signing in.
+    var ch = '';
+    try { ch = new URLSearchParams(window.location.search).get('challenge') || ''; } catch (_e) {}
+    var next = encodeURIComponent(window.location.pathname + (ch ? '?challenge=' + ch : ''));
     showNote(
       '<strong>Join getxmatch to ' + esc(action) + '.</strong>' +
-      '<div><a class="cta" href="/">Register or sign in →</a></div>'
+      '<div><a class="cta" href="/?signup=1&amp;next=' + next + '">Join free</a> &nbsp; Already a member? <a href="/?next=' + next + '">Log in</a></div>'
     );
   }
 
