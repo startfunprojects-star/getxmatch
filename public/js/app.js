@@ -3540,7 +3540,6 @@
       <div class="poll-q"><span class="poll-ico">📊</span><span class="poll-q-text"></span></div>
       <div class="poll-sub"></div>
       <div class="poll-opts"></div>
-      ${VOTE_LEGEND_HTML}
       <span class="time">${fmtTime(card._at)}</span>
     `;
     card.querySelector('.poll-q-text').textContent = p.question;
@@ -3552,7 +3551,7 @@
       const pct = total ? Math.round((o.count / total) * 100) : 0;
       const opt = el(`
         <button class="poll-opt${mineSel ? ' sel' : ''}" type="button">
-          <span class="poll-bar" style="width:${pct}%">${voteBarSegs(o.genders)}</span>
+          <span class="poll-bar" style="width:${pct}%"></span>
           <span class="poll-opt-mark">${mineSel ? '✓' : ''}</span>
           <span class="poll-opt-text"></span>
           <span class="poll-opt-count">${o.count}</span>

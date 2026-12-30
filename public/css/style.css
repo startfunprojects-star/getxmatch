@@ -494,10 +494,10 @@ button.me:hover, button.me.active { background: var(--bg-3); }
 .poll-card .poll-opt.sel { border-color: var(--accent); }
 .poll-card .poll-bar {
   position: absolute; left: 0; top: 0; bottom: 0; z-index: 0;
-  display: flex; background: color-mix(in srgb, var(--accent) 12%, transparent);
+  display: flex; background: color-mix(in srgb, var(--accent) 24%, transparent);
   transition: width .35s ease;
 }
-.poll-card .poll-opt.sel .poll-bar { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.poll-card .poll-opt.sel .poll-bar { background: color-mix(in srgb, var(--accent) 34%, transparent); }
 .poll-card .poll-opt-mark { position: relative; z-index: 1; width: 15px; flex: none; color: var(--accent); font-weight: 800; }
 .poll-card .poll-opt-text { position: relative; z-index: 1; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .poll-card .poll-opt-count { position: relative; z-index: 1; flex: none; font-weight: 700; font-size: 13px; color: var(--muted); }
@@ -511,7 +511,7 @@ button.me:hover, button.me.active { background: var(--bg-3); }
 .qg-pct { font-size: 20px; font-weight: 800; color: var(--accent); }
 .qg-sub { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 
-/* Gender-coloured vote segments + legend (shared by chat & explore polls). */
+/* Gender-coloured vote segments + legend (community polls only). */
 .vote-seg { height: 100%; min-width: 0; }
 .vote-seg-all { flex-grow: 1; background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .vote-seg-male { background: color-mix(in srgb, var(--vote-male) 45%, transparent); }

@@ -717,7 +717,7 @@ function initSocket(io) {
             .prepare("INSERT INTO group_messages (group_id, sender_id, body, kind, created_at) VALUES (?, ?, ?, 'poll', ?)")
             .run(groupId, me.id, JSON.stringify({ pollId }), now);
           polls.attachMessage(pollId, info.lastInsertRowid);
-        pushDm(me.id, to, 'poll');
+          pushGroup(groupId, me.id, 'poll');
 
           const prof = db.prepare('SELECT display_name, avatar FROM profiles WHERE user_id = ?').get(me.id);
           const base = {
@@ -749,6 +749,7 @@ function initSocket(io) {
           .prepare("INSERT INTO messages (sender_id, recipient_id, body, kind, created_at, expires_at, delivered_at) VALUES (?, ?, ?, 'poll', ?, NULL, ?)")
           .run(me.id, to, JSON.stringify({ pollId }), now, deliveredNow(to, now));
         polls.attachMessage(pollId, info.lastInsertRowid);
+        pushDm(me.id, to, 'poll');
 
         const base = { id: info.lastInsertRowid, from: me.id, to, kind: 'poll', at: now };
         io.to(`user:${to}`).emit('chat:message', { ...base, mine: false, poll: polls.pollPayload(pollId, to) });
