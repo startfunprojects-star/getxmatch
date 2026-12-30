@@ -163,6 +163,9 @@ self-host on a single VPS: no external database or storage service required.
 - **Friend requests inbox** — a **Requests** view shows how many friend
   requests you've received and from whom, lets you open each requester's
   profile, and accept or decline. A live badge in the sidebar shows the count.
+- **Section addresses** — every section, profile and chat in the signed-in app
+  has its own address (`/#polls`, `/#u/asha`, `/#blogs/12`), so refresh, Back
+  and copied links work. `/polls` and `/quizzes` themselves are the public pages.
 - **Admin content management** — a tabbed `/admin` dashboard manages Users,
   Quizzes, Polls, Blogs and Recent Events, and shows a read-only Leaderboard.
 - **Advertisements** — the admin can place image banners (with click tracking)

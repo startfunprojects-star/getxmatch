@@ -2,7 +2,7 @@
 //
 // window.gxResume.mountCard(el, { onBack })  — the "My Resume" card on the
 //   member's own profile (status + Edit / Print / PDF);
-// window.gxResume.open({ onBack })           — the full editor in #main: a
+// window.gxResume.open({ onOpen, onBack })   — the full editor in #main: a
 //   form on the left, a live A4/Letter preview on the right (the real print
 //   view in an iframe), autosaved as the member types.
 //
@@ -14,7 +14,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-  const toast = (msg) => window.alert(msg);
+  const toast = (msg) => (window.gxAlert || window.alert)(msg); // the app's own message box
 
   /* ---------- field definitions for each list section ---------- */
   const T = 'text', M = 'month', A = 'area', C = 'check', S = 'select', U = 'url', E = 'email', L = 'lines';
@@ -547,11 +547,10 @@
   /* ---------- the editor ---------- */
   async function open(options) {
     const o = options || {};
+    if (o.onOpen) o.onOpen();
     const main = document.getElementById('main');
     const shell = document.getElementById('shell');
     if (shell) shell.classList.add('viewing-main');
-    const mobileTitle = document.getElementById('mobileBarTitle');
-    if (mobileTitle) mobileTitle.textContent = 'My Resume';
     main.innerHTML = '<div class="empty-main">Loading your resume…</div>';
     let r;
     try { r = await window.api.get('/api/resume'); } catch (e) { main.innerHTML = `<div class="empty-main">${esc(e.message)}</div>`; return; }

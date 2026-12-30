@@ -295,6 +295,8 @@
     return askYesNo('Notice', `<p>${esc(String(message == null ? '' : message)).replace(/\n/g, '<br>')}</p>`, 'OK', '');
   }
 
+  window.gxAlert = alert; // for resume.js
+
   // Resolves with the text entered (possibly ''), or null when cancelled.
   function promptBox(title, label, value) {
     return new Promise((resolve) => {
@@ -743,7 +745,7 @@
     if (ref) pendingReferral = ref;
     try { referralsOn = !!(await api.get('/api/auth/referrals')).enabled; } catch (_e) { referralsOn = false; }
     if (!referralsOn) pendingReferral = '';
-    if (location.search) history.replaceState(null, '', location.pathname); // tidy the URL
+    if (location.search) history.replaceState(null, '', location.pathname + location.hash); // tidy the URL
     try {
       const { user, hasProfile } = await api.get('/api/auth/me');
       state.me = user;
@@ -1078,7 +1080,10 @@
   async function renderProfileEditor(firstTime) {
     let existing = null;
     if (!firstTime) {
+      setRoute('profile/edit', 'Edit profile');
+      const seq = navSeq;
       try { existing = (await api.get('/api/profile/me')).profile; } catch (_e) {}
+      if (seq !== navSeq) return; // moved on while it was loading
     }
     const e = existing || {};
     // The academic fields were chosen at signup; prefill them from the account.
@@ -1292,7 +1297,7 @@
     api.get('/api/profile/org-code').then(showOrg).catch(() => {});
 
     const back = wrap.querySelector('#backBtn');
-    if (back) back.addEventListener('click', () => enterApp());
+    if (back) back.addEventListener('click', leaveProfileEditor);
 
     wrap.querySelector('#saveProfile').addEventListener('click', async () => {
       const msg = wrap.querySelector('#pMsg');
@@ -1328,7 +1333,7 @@
 
       try {
         await api.putForm('/api/profile', fd);
-        enterApp();
+        leaveProfileEditor();
       } catch (err) {
         msg.textContent = err.message;
         msg.className = 'msg error';
@@ -1350,30 +1355,32 @@
       <div class="shell" id="shell">
         <aside class="sidebar">
           <div class="topbar">
-            <div class="me" id="myProfile" title="View my profile & gallery" style="cursor:pointer">
-              <img class="avatar sm" id="myAvatar" src="${avatarUrl(null)}" />
+            <button type="button" class="me" id="myProfile" title="View my profile & gallery">
+              <img class="avatar sm" id="myAvatar" src="${avatarUrl(null)}" alt="" />
               <span class="me-name">@${esc(state.me.username)}</span>
-            </div>
+            </button>
             <div>
-              <button class="ghost small" id="myProfileBtn" title="My profile & gallery">Profile</button>
               <button class="ghost small" id="logoutBtn" >Log out</button>
             </div>
           </div>
-          <div class="nav">
-            <button data-tab="people" class="active">People</button>
-            <button data-tab="chats">Chats<span class="ndot"></span></button>
-          </div>
-          <div class="explore-nav" id="exploreNav">
-            <button data-view="notifications">🔔 Notifications <span class="req-badge hidden" id="notifBadge">0</span></button>
+          <nav class="explore-nav" id="exploreNav" aria-label="Sections">
             <button data-view="highway">🌊 Highway</button>
-            <button data-view="requests">🤝 Requests <span class="req-badge hidden" id="reqBadge">0</span></button>
             <button data-view="quizzes">🧠 Quizzes</button>
-            <button data-view="polls">📊 Polls</button>
-            <button data-view="blogs">📝 Blogs</button>
-            <button data-view="leaderboard">🏆 Leaderboard<span class="ndot"></span></button>
-            <button data-view="events">✨ Recent Activity</button>
-            <button data-view="suggestions">💡 Suggestions</button>
-            <button data-view="account">⚙️ Account</button>
+            <button data-view="notifications">🔔 Notifications <span class="req-badge hidden" id="notifBadge">0</span></button>
+            <button data-view="requests">🤝 Requests <span class="req-badge hidden" id="reqBadge">0</span></button>
+            <button type="button" class="nav-more" id="navMore" aria-expanded="false" aria-controls="navMoreList">More</button>
+            <div class="nav-more-list hidden" id="navMoreList">
+              <button data-view="polls">📊 Polls</button>
+              <button data-view="blogs">📝 Blogs</button>
+              <button data-view="leaderboard">🏆 Leaderboard<span class="ndot"></span></button>
+              <button data-view="activity">✨ Activity</button>
+              <button data-view="suggestions">💡 Suggestions</button>
+              <button data-view="account">⚙️ Account</button>
+            </div>
+          </nav>
+          <div class="nav" role="group" aria-label="Show people or chats">
+            <button data-tab="people" class="active" aria-pressed="true">People</button>
+            <button data-tab="chats" aria-pressed="false">Chats<span class="ndot"></span></button>
           </div>
           <div class="search"><input id="searchInput" placeholder="Search people…" /></div>
           <div class="list" id="list"></div>
@@ -1383,7 +1390,7 @@
             <button class="ghost small" id="mobileBack" title="Back to the dashboard">${CHEVRON_LEFT}<span>Dashboard</span></button>
             <span class="mobile-bar-title" id="mobileBarTitle"></span>
           </div>
-          <section class="main" id="main"></section>
+          <main class="main" id="main"></main>
         </div>
       </div>
     `);
@@ -1401,31 +1408,29 @@
     shell.querySelector('#logoutBtn').addEventListener('click', async () => {
       await api.post('/api/auth/logout');
       if (state.socket) state.socket.disconnect();
+      leaveApp();
       renderAuth();
     });
     const openMine = () => showProfile(state.me.username);
-    shell.querySelector('#myProfileBtn').addEventListener('click', openMine);
     shell.querySelector('#myProfile').addEventListener('click', openMine);
 
     shell.querySelectorAll('.nav button').forEach((b) => {
       b.addEventListener('click', () => {
+        // Only switches the list below; whatever is open beside it stays open.
         state.tab = b.dataset.tab;
-        shell.querySelectorAll('.nav button').forEach((x) => x.classList.toggle('active', x === b));
-        shell.querySelectorAll('#exploreNav button').forEach((x) => x.classList.remove('active'));
-        document.getElementById('shell').classList.remove('viewing-main');
-        state.peer = null;
+        shell.querySelectorAll('.nav button').forEach((x) => {
+          x.classList.toggle('active', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
         if (b.dataset.tab === 'chats') markNav('chats', false); // seen — stop blinking
         renderList();
       });
     });
 
-    shell.querySelectorAll('#exploreNav button').forEach((b) => {
-      b.addEventListener('click', () => {
-        shell.querySelectorAll('#exploreNav button').forEach((x) => x.classList.toggle('active', x === b));
-        markNav(b.dataset.view, false); // opening a section clears its indicator
-        openExplore(b.dataset.view);
-      });
+    shell.querySelectorAll('#exploreNav [data-view]').forEach((b) => {
+      b.addEventListener('click', () => openExplore(b.dataset.view));
     });
+    shell.querySelector('#navMore').addEventListener('click', () => toggleNavMore());
 
     let searchDebounce;
     shell.querySelector('#searchInput').addEventListener('input', () => {
@@ -1435,10 +1440,6 @@
 
     connectSocket();
     renderList();
-    // Members land on their Highway (recommended posts) after signing in.
-    const hwNav = shell.querySelector('#exploreNav button[data-view="highway"]');
-    if (hwNav) hwNav.classList.add('active');
-    renderHighway();
     refreshRequestBadge();
     refreshNotifBadge();
     initPush(); // installed app: icon badge + push notifications
@@ -1447,6 +1448,9 @@
 
     // Honor a "view X's profile" deep link from a shared profile link — the
     // recipient lands straight on that member's profile after signing up / in.
+    // Otherwise open the section in the address, or Highway (recommended posts).
+    const start = location.hash.slice(1);
+    route = start ? null : '';
     if (pendingViewUser) {
       const u = pendingViewUser;
       pendingViewUser = null;
@@ -1455,48 +1459,158 @@
       // Honor a "chat with X" deep link from a shared quiz result page.
       const u = pendingChatUser;
       pendingChatUser = null;
+      openExplore('highway'); // stays if that member can't be reached
       openChatByUsername(u);
+    } else if (start) {
+      openRoute(start);
+    } else if (onPhone()) {
+      openExplore('highway'); // Back leads to the dashboard
+    } else {
+      goHome();
     }
+  }
+
+  /* ---------- section addresses ----------
+     Every section, profile and chat has its own address after the #
+     (/#polls, /#u/asha, /#blogs/12), so refresh, Back/Forward and copied links
+     work. (/polls and /quizzes themselves are the public pages.) Each view calls
+     setRoute() as it opens; openRoute() opens the view an address stands for.
+     On phones the empty address is the dashboard (the sidebar). */
+  const BASE_TITLE = document.title;
+  const SECTIONS = {
+    highway: ['Highway', () => renderHighway()],
+    quizzes: ['Quizzes', () => renderQuizzes()],
+    notifications: ['Notifications', () => renderNotifications()],
+    requests: ['Requests', () => renderRequests()],
+    polls: ['Polls', () => renderPolls()],
+    blogs: ['Blogs', () => renderBlogs()],
+    leaderboard: ['Leaderboard', () => renderLeaderboard()],
+    activity: ['Activity', () => renderMainHome(true)], // lives in the chat box
+    suggestions: ['Suggestions', () => renderSuggestions()],
+    account: ['Account', () => renderAccount()],
+  };
+  let route = null; // the address on screen ('' = phone dashboard, null = none yet)
+  let navSeq = 0; // goes up on every move, so a slow view can tell it is too late
+  const onPhone = () => window.matchMedia('(max-width: 720px)').matches;
+
+  // `barTitle` is the phone's title bar when it should say more than the browser
+  // tab does (names stay out of the browser history).
+  function setRoute(path, title, barTitle) {
+    navSeq++;
+    const fromDashboard = route === '';
+    route = path;
+    if (location.hash.slice(1) !== path) {
+      const depth = (history.state && history.state.gx) || 0;
+      history.pushState({ gx: depth + 1, dash: fromDashboard }, '', path ? '#' + path : location.pathname);
+    }
+    document.title = title ? title + ' · getxmatch' : BASE_TITLE;
+    if (!/^(chat|g)\//.test(path)) {
+      state.peer = null;
+      state.group = null;
+      document.querySelectorAll('.list-item').forEach((r) => r.classList.remove('active'));
+    }
+    const bar = document.getElementById('mobileBarTitle');
+    if (bar) bar.textContent = barTitle || title || 'getxmatch';
+    const section = path.split('/')[0];
+    document.querySelectorAll('#exploreNav [data-view]').forEach((b) => {
+      const on = b.dataset.view === section;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (on && b.closest('#navMoreList')) toggleNavMore(true);
+    });
+    const me = document.getElementById('myProfile');
+    if (me) me.classList.toggle('active', !!state.me && path === profileRoute(state.me.username));
+    markNav(section, false); // opening a section clears its indicator
+  }
+
+  function toggleNavMore(open) {
+    const btn = document.getElementById('navMore');
+    const list = document.getElementById('navMoreList');
+    if (!btn || !list) return;
+    const show = open === undefined ? list.classList.contains('hidden') : open;
+    list.classList.toggle('hidden', !show);
+    btn.setAttribute('aria-expanded', String(show));
+  }
+
+  const profileRoute = (username) => 'u/' + encodeURIComponent(username);
+
+  // Highway in place of the current history entry (nothing to go Back to).
+  function goHome() {
+    history.replaceState(history.state, '', '#highway');
+    openExplore('highway');
+  }
+
+  async function openRoute(path) {
+    navSeq++;
+    if (!path) return onPhone() ? showDashboard() : goHome();
+    const [section, id, extra] = path.split('/');
+    if (SECTIONS[section] && !id) return openExplore(section);
+    if (section === 'profile' && id === 'edit') return renderProfileEditor(false);
+    if (section === 'resume' && window.gxResume) return window.gxResume.open(resumeHooks());
+    if (section === 'u' && id) {
+      let name = '';
+      try { name = decodeURIComponent(id); } catch (_e) { /* not an address of ours */ }
+      if (name) return showProfile(name);
+    }
+    if (section === 'blogs' && id === 'new') return openBlogEditor(null);
+    if (section === 'blogs' && /^\d+$/.test(id)) return extra === 'edit' ? openBlogEditor(Number(id)) : openBlog(Number(id));
+    if (section === 'g' && /^\d+$/.test(id || '')) {
+      if (await openGroup(Number(id)) === false) goHome();
+      return;
+    }
+    if (section === 'chat' && /^\d+$/.test(id || '')) {
+      const seq = navSeq;
+      const peer = await rememberPeer(Number(id));
+      if (seq !== navSeq) return;
+      return peer ? openChat(peer) : goHome();
+    }
+    goHome();
+  }
+
+  const resumeHooks = () => ({
+    onOpen: () => setRoute('resume', 'My resume'),
+    onBack: () => showProfile(state.me.username),
+  });
+
+  // Back / Forward, and an address typed by hand.
+  window.addEventListener('popstate', () => {
+    if (document.getElementById('shell')) return openRoute(location.hash.slice(1));
+    if (route === 'profile/edit') enterApp(); // the editor fills the page: rebuild the app
+  });
+
+  // Close the profile editor: back to where it was opened from.
+  function leaveProfileEditor() {
+    if (route !== 'profile/edit') return enterApp(); // first-time setup
+    if (history.state && history.state.gx) return history.back(); // → popstate → enterApp
+    history.replaceState(null, '', '#' + profileRoute(state.me.username));
+    enterApp();
+  }
+
+  // Signed out: the next person starts afresh.
+  function leaveApp() {
+    route = null;
+    navSeq++;
+    state.peer = null;
+    state.group = null;
+    history.replaceState(null, '', location.pathname);
+    document.title = BASE_TITLE;
   }
 
   // Phones show either the sidebar (the dashboard) or the main pane, never both
   // (.viewing-main). The mobile bar above the main pane always offers a way
-  // back to the dashboard, and the phone's own Back button does the same.
+  // back to the dashboard, and so does the phone's own Back button.
+  function showDashboard() {
+    setRoute('', '');
+    const shell = document.getElementById('shell');
+    if (shell) shell.classList.remove('viewing-main');
+    cancelVoiceRecorder();
+    closeReactionPalette();
+    resetAvatars();
+  }
   function setupMobileBack(shell) {
-    const phone = window.matchMedia('(max-width: 720px)');
-    const title = shell.querySelector('#mobileBarTitle');
-    const toDashboard = () => {
-      shell.classList.remove('viewing-main');
-      closeReactionPalette();
-      resetAvatars();
-      state.peer = null;
-      state.group = null;
-      shell.querySelectorAll('#exploreNav button').forEach((x) => x.classList.remove('active'));
-      document.querySelectorAll('.list-item').forEach((r) => r.classList.remove('active'));
-    };
-    const label = () => {
-      const active = shell.querySelector('#exploreNav button.active');
-      if (active) return active.textContent.replace(/\d+$/, '').trim();
-      if (state.peer) return state.peer.displayName || '@' + state.peer.username;
-      if (state.group) return '👥 Group chat';
-      return 'getxmatch';
-    };
-    // Each switch to the main pane on a phone adds one history entry, so Back
-    // returns to the dashboard instead of leaving the app.
-    new MutationObserver(() => {
-      if (!shell.classList.contains('viewing-main')) return;
-      title.textContent = label();
-      if (phone.matches && !(history.state && history.state.gxMain)) history.pushState({ gxMain: 1 }, '');
-    }).observe(shell, { attributes: true, attributeFilter: ['class'] });
-    // Section switches inside the main pane don't touch the class; refresh the
-    // title on any sidebar click too.
-    shell.querySelector('.sidebar').addEventListener('click', () => setTimeout(() => { title.textContent = label(); }, 0));
-    window.addEventListener('popstate', () => {
-      if (shell.isConnected && shell.classList.contains('viewing-main')) toDashboard();
-    });
     shell.querySelector('#mobileBack').addEventListener('click', () => {
-      if (history.state && history.state.gxMain) history.back(); // → popstate → toDashboard
-      else toDashboard();
+      if (history.state && history.state.dash) history.back(); // → popstate → showDashboard
+      else showDashboard();
     });
   }
 
@@ -1512,7 +1626,7 @@
       const { unread } = await api.get('/api/notifications/count');
       badge.textContent = unread > 99 ? '99+' : unread;
       badge.classList.toggle('hidden', !unread || isExploreActive('notifications'));
-      if (unread && !isExploreActive('notifications')) markNav('notifications', true);
+      if (!isExploreActive('notifications')) markNav('notifications', !!unread);
     } catch (_e) { /* ignore */ }
     syncAppBadge();
   }
@@ -1629,8 +1743,7 @@
   }
   // Whether the given explore view is the one currently on screen.
   function isExploreActive(view) {
-    const btn = document.querySelector(`#exploreNav button[data-view="${view}"]`);
-    return !!(btn && btn.classList.contains('active'));
+    return route === view;
   }
 
   /* ---------- sidebar list ---------- */
@@ -1776,10 +1889,10 @@
     bar.innerHTML = '';
 
     const homeTab = el(`
-      <div class="chat-tab home-tab${state.peer ? '' : ' active'}">
+      <div class="chat-tab home-tab${state.peer || state.group ? '' : ' active'}">
         <span class="chat-tab-name">✨ Activity</span>
       </div>`);
-    homeTab.addEventListener('click', () => { if (state.peer) renderMainHome(true); });
+    homeTab.addEventListener('click', () => { if (state.peer || state.group) renderMainHome(true); });
     bar.appendChild(homeTab);
 
     state.openChats.forEach((p) => {
@@ -1999,16 +2112,19 @@
 
   // Open (and render) a group chat.
   async function openGroup(gid) {
+    const seq = navSeq;
     let group, messages = [];
     try { group = (await api.get('/api/groups/' + gid)).group; }
-    catch (e) { return notify(e.message); }
+    catch (e) { notify(e.message); return false; }
     try { const r = await api.get('/api/groups/' + gid + '/messages'); messages = r.messages || []; } catch (_e) {}
+    if (seq !== navSeq) return; // moved on while it was loading
 
     cancelVoiceRecorder();
     state.peer = null;
     state.group = { gid, name: group.name, members: group.members, max: group.max };
     closeReactionPalette();
     registerGroupTab({ gid, name: group.name });
+    setRoute('g/' + gid, 'Group chat', '👥 ' + group.name);
     document.querySelectorAll('.list-item').forEach((r) => r.classList.toggle('active', r.dataset.id === 'g' + gid));
     clearListUnread('g' + gid);
     syncAppBadge(); // opening it marked it read
@@ -2193,7 +2309,7 @@
   function renderMainHome(focusMain) {
     const main = document.getElementById('main');
     if (!main) return;
-    state.peer = null;
+    setRoute('activity', 'Activity');
     cancelVoiceRecorder();
     closeReactionPalette();
     resetAvatars(); // stop the in-chat picture rotation
@@ -2484,6 +2600,7 @@
     const existing = state.openChats.findIndex((p) => p.id === peer.id);
     if (existing === -1) state.openChats.push(peer);
     else state.openChats[existing] = peer;
+    setRoute('chat/' + peer.id, 'Chat', peer.displayName || '@' + peer.username);
     document.querySelectorAll('.list-item').forEach((r) =>
       r.classList.toggle('active', Number(r.dataset.id) === peer.id));
     document.getElementById('shell').classList.add('viewing-main');
@@ -7013,11 +7130,15 @@
   async function showProfile(username) {
     document.getElementById('shell').classList.add('viewing-main');
     const main = document.getElementById('main');
+    setRoute(profileRoute(username), '@' + username);
+    const seq = navSeq;
     main.innerHTML = '<div class="empty-main">Loading profile…</div>';
     let profile;
     try {
       profile = (await api.get('/api/profile/' + encodeURIComponent(username))).profile;
+      if (seq !== navSeq) return; // moved on while it was loading
     } catch (e) {
+      if (seq !== navSeq) return;
       main.innerHTML = `<div class="empty-main">${esc(e.message)}</div>`;
       return;
     }
@@ -7576,18 +7697,17 @@
       av.addEventListener('click', () => openLightbox(avatarUrl(profile.avatar)));
     }
     view.querySelector('#pvBack').addEventListener('click', () => {
-      if (state.peer) openChat(state.peer);
-      else { document.getElementById('shell').classList.remove('viewing-main'); main.innerHTML = ''; }
+      if (history.state && history.state.gx) history.back();
+      else goHome();
     });
     const accountBtn = view.querySelector('#pvAccount');
     if (accountBtn) accountBtn.addEventListener('click', () => {
-      const nav = document.querySelector('#exploreNav button[data-view="account"]');
-      if (nav) nav.click(); else renderAccount();
+      openExplore('account');
     });
     const editBtn = view.querySelector('#pvEdit');
     if (editBtn) editBtn.addEventListener('click', () => renderProfileEditor(false));
     // My Resume (public/js/resume.js): owner-only card + editor.
-    if (isMe && window.gxResume) window.gxResume.mountCard(view.querySelector('#pvResume'), { onBack: () => showProfile(username) });
+    if (isMe && window.gxResume) window.gxResume.mountCard(view.querySelector('#pvResume'), resumeHooks());
 
     // Shareable profile link. Anyone who opens it lands on this member's
     // profile; signing up is required before they can do anything.
@@ -7764,9 +7884,9 @@
   ====================================================================== */
 
   // Prepare the main pane for a full-width section and return its element.
-  function openMainView() {
+  function openMainView(path, title) {
+    setRoute(path, title);
     document.getElementById('shell').classList.add('viewing-main');
-    state.peer = null;
     const main = document.getElementById('main');
     main.innerHTML = '';
     return main;
@@ -7806,16 +7926,7 @@
   }
 
   function openExplore(view) {
-    if (view === 'highway') return renderHighway();
-    if (view === 'notifications') return renderNotifications();
-    if (view === 'requests') return renderRequests();
-    if (view === 'quizzes') return renderQuizzes();
-    if (view === 'polls') return renderPolls();
-    if (view === 'blogs') return renderBlogs();
-    if (view === 'leaderboard') return renderLeaderboard();
-    if (view === 'suggestions') return renderSuggestions();
-    if (view === 'account') return renderAccount();
-    if (view === 'events') return renderMainHome(true); // activity lives in the chat box now
+    if (SECTIONS[view]) return SECTIONS[view][1]();
   }
 
   /* ======================================================================
@@ -7827,7 +7938,7 @@
   let highwayFeed = null; // the mounted feed element, for live socket updates
 
   async function renderHighway() {
-    const main = openMainView();
+    const main = openMainView('highway', SECTIONS.highway[0]);
     main.appendChild(sectionShell('🌊 Highway',
       'Recommended for you — posts picked from your areas of interest, the posts you like and the people you follow. Share text, photos, links or videos.'));
     const body = main.querySelector('#sectionBody');
@@ -8301,7 +8412,7 @@
   // Compatibility results (links you shared that someone completed, and links
   // you completed) plus quizzes and polls published since your last login.
   async function renderNotifications() {
-    const main = openMainView();
+    const main = openMainView('notifications', SECTIONS.notifications[0]);
     main.appendChild(sectionShell('Notifications', 'Compatibility results from shared quizzes, and new quizzes and polls since your last login.'));
     const body = main.querySelector('#sectionBody');
     let data;
@@ -8385,7 +8496,7 @@
   }
 
   async function renderRequests() {
-    const main = openMainView();
+    const main = openMainView('requests', SECTIONS.requests[0]);
     main.appendChild(sectionShell('Friend Requests', 'People who want to be your friend. View their profile, then accept or decline.'));
     const body = main.querySelector('#sectionBody');
     let data;
@@ -8524,7 +8635,7 @@
   }
 
   async function renderQuizzes() {
-    const main = openMainView();
+    const main = openMainView('quizzes', SECTIONS.quizzes[0]);
     main.appendChild(sectionShell('Quizzes', 'Answer timed questions to earn points. Compatibility quizzes also give you a link to share — see how much you have in common.'));
     const body = main.querySelector('#sectionBody');
     let quizzes;
@@ -8577,7 +8688,7 @@
   }
 
   async function openQuiz(id) {
-    const main = openMainView();
+    const main = openMainView('quizzes', SECTIONS.quizzes[0]);
     main.appendChild(sectionShell('Quiz', ''));
     const body = main.querySelector('#sectionBody');
     let quiz;
@@ -8714,7 +8825,7 @@
 
   /* ---------- Polls ---------- */
   async function renderPolls() {
-    const main = openMainView();
+    const main = openMainView('polls', SECTIONS.polls[0]);
     main.appendChild(sectionShell('Polls', 'Cast your vote and see what the community thinks.'));
     const body = main.querySelector('#sectionBody');
     let polls;
@@ -8891,7 +9002,7 @@
   }
 
   async function renderBlogs() {
-    const main = openMainView();
+    const main = openMainView('blogs', SECTIONS.blogs[0]);
     main.appendChild(sectionShell('Blogs', 'Stories, tips and ideas written by members. Every like earns the writer a point.'));
     const body = main.querySelector('#sectionBody');
     if (!blogMeta) {
@@ -9010,7 +9121,7 @@
   }
 
   async function openBlog(id) {
-    const main = openMainView();
+    const main = openMainView('blogs/' + id, 'Blog post');
     main.appendChild(sectionShell('Blog', ''));
     const body = main.querySelector('#sectionBody');
     let blog;
@@ -9172,7 +9283,7 @@
   const BLOG_DRAFT_KEY = 'gx-blog-unsaved';
 
   async function openBlogEditor(id) {
-    const main = openMainView();
+    const main = openMainView(id ? `blogs/${id}/edit` : 'blogs/new', id ? 'Edit post' : 'Write a post');
     main.appendChild(sectionShell(id ? 'Edit post' : 'Write a post', 'Write it your way: headings, lists, quotes, pictures, videos and links. Save a draft any time.'));
     const body = main.querySelector('#sectionBody');
     if (!blogMeta) {
@@ -9585,7 +9696,7 @@
   };
 
   async function renderSuggestions() {
-    const main = openMainView();
+    const main = openMainView('suggestions', SECTIONS.suggestions[0]);
     main.appendChild(sectionShell('Suggestions', 'Tell the getxmatch team how to make it better. The admin reads every suggestion and can reply here.'));
     const body = main.querySelector('#sectionBody');
     let data;
@@ -9652,7 +9763,7 @@
      Email, password, parent controls (under 18), download my data and delete
      account (src/routes/account.js). */
   async function renderAccount() {
-    const main = openMainView();
+    const main = openMainView('account', SECTIONS.account[0]);
     main.appendChild(sectionShell('Account settings', 'Your login details, your data and your account.'));
     const body = main.querySelector('#sectionBody');
     let acc;
@@ -9784,6 +9895,7 @@
           try { if (state.socket) state.socket.disconnect(); } catch (_e) { /* ignore */ }
           state.me = null;
           authNotice = 'Your account was deleted. Thank you for being part of getxmatch.';
+          leaveApp();
           renderAuth('login');
         } catch (err) { showMsg(delMsg, err.message); }
       });
@@ -9867,7 +9979,7 @@
   }
 
   async function renderLeaderboard() {
-    const main = openMainView();
+    const main = openMainView('leaderboard', SECTIONS.leaderboard[0]);
     main.appendChild(sectionShell('Leaderboard', 'Kings & Queens ranks everyone by overall points. The four quiz boards rank members by the points they earned in that category’s quizzes. Points can go below zero: a stopped quiz costs 10 points, and every reattempt costs 30 points for a standard quiz or 10 for a compatibility quiz. Earn points from quizzes, ratings, Highway likes, friends and accepted friend requests (the sender pays your friend fee, you earn double), polls (5 per poll), compatibility links (10 for sharing, 5 for answering) and followers (1 each).'));
     const body = main.querySelector('#sectionBody');
     let boards;
