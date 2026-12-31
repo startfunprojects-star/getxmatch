@@ -2342,6 +2342,160 @@
     renderActivityInto(document.getElementById('homeFeed'), { compact: false });
   }
 
+  /* ---------- Country picker (Alerts panel) ----------
+     A button showing the current country that opens a searchable list. */
+  const lineIcon = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const PICK_ICONS = {
+    globe: lineIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'),
+    briefcase: lineIcon('<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M8.5 7.5V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v1.5M3 12.5h18"/>'),
+    chevron: lineIcon('<path d="m7 10 5 5 5-5"/>'),
+    search: lineIcon('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'),
+    check: lineIcon('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  };
+  // Everyday names people type that the country's listed name doesn't contain.
+  const COUNTRY_ALIASES = {
+    'United States': 'usa us america', 'United Kingdom': 'uk britain england scotland wales',
+    'United Arab Emirates': 'uae dubai', Netherlands: 'holland', Czechia: 'czech republic',
+  };
+  const PICK_SEARCH_MIN = 8; // shorter lists don't need a search box
+  let pickSeq = 0;
+
+  // opts: label, icon, text (shown on the button), note (small text beside it),
+  // value (selected option), top ([{ value, label, hint }] above the countries),
+  // countries (names), onPick(value) — a promise; a rejection is shown here.
+  function countryPicker(opts) {
+    const id = 'cpick' + (++pickSeq);
+    const root = el(`
+      <div class="cpick">
+        <div class="cpick-label" id="${id}-label"><span class="cpick-icon">${PICK_ICONS[opts.icon]}</span>${esc(opts.label)}</div>
+        <div class="cpick-field">
+          <button type="button" class="cpick-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${id}-label ${id}-value">
+            <span class="cpick-value" id="${id}-value"><span class="cpick-text">${esc(opts.text)}</span>${opts.note ? ` <span class="cpick-note">${esc(opts.note)}</span>` : ''}</span>
+            <span class="cpick-chev">${PICK_ICONS.chevron}</span>
+          </button>
+          <div class="cpick-pop hidden">
+            <div class="cpick-search">${PICK_ICONS.search}<input type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="${id}-list" aria-label="Search countries" placeholder="Search countries" autocomplete="off" spellcheck="false" /></div>
+            <div class="cpick-list" id="${id}-list" role="listbox" tabindex="-1" aria-labelledby="${id}-label"></div>
+          </div>
+        </div>
+        <div class="cpick-status" role="status"></div>
+      </div>`);
+    const btn = root.querySelector('.cpick-btn');
+    const pop = root.querySelector('.cpick-pop');
+    const search = root.querySelector('.cpick-search');
+    const input = search.querySelector('input');
+    const list = root.querySelector('.cpick-list');
+    const status = root.querySelector('.cpick-status');
+    const all = opts.top.concat(opts.countries.map((c) => ({ value: c, label: c, country: true })));
+    search.classList.toggle('hidden', all.length < PICK_SEARCH_MIN);
+    let active = null;
+
+    function setActive(row, scroll) {
+      if (active) active.classList.remove('active');
+      active = row || null;
+      [input, list].forEach((n) => {
+        if (active) n.setAttribute('aria-activedescendant', active.id);
+        else n.removeAttribute('aria-activedescendant');
+      });
+      if (!active) return;
+      active.classList.add('active');
+      if (scroll) active.scrollIntoView({ block: 'nearest' });
+    }
+
+    function draw() {
+      const q = input.value.trim().toLowerCase();
+      const hit = (o) => !q || `${o.label} ${COUNTRY_ALIASES[o.value] || ''}`.toLowerCase().includes(q);
+      list.innerHTML = '';
+      let headed = false;
+      all.forEach((o, i) => {
+        if (!hit(o)) return;
+        if (o.country && !headed) {
+          headed = true;
+          list.appendChild(el('<div class="cpick-group" role="presentation">Countries</div>'));
+        }
+        const on = o.value === opts.value;
+        const row = el(`<div class="cpick-opt" role="option" id="${id}-o${i}" aria-selected="${on}">
+            <span class="cpick-opt-text">${esc(o.label)}${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</span>${on ? PICK_ICONS.check : ''}
+          </div>`);
+        row.dataset.value = o.value;
+        list.appendChild(row);
+      });
+      if (!list.children.length) list.appendChild(el('<div class="cpick-none">No matching country</div>'));
+      setActive((!q && list.querySelector('[aria-selected="true"]')) || list.querySelector('.cpick-opt'), true);
+    }
+
+    const outside = (e) => { if (!root.contains(e.target)) close(); };
+    function open() {
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      status.textContent = '';
+      input.value = '';
+      pop.classList.remove('hidden');
+      btn.setAttribute('aria-expanded', 'true');
+      draw();
+      // On touch screens, focusing the search box would raise the keyboard over the list.
+      const typing = !search.classList.contains('hidden') && !matchMedia('(pointer: coarse)').matches;
+      (typing ? input : list).focus({ preventScroll: true });
+      pop.scrollIntoView({ block: 'nearest' });
+      document.addEventListener('pointerdown', outside);
+    }
+    function close(refocus) {
+      pop.classList.add('hidden');
+      btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', outside);
+      if (refocus) btn.focus({ preventScroll: true });
+    }
+    async function pick(value) {
+      close(true);
+      if (value === opts.value) return;
+      // aria-busy rather than disabled, so keyboard focus stays on the button.
+      btn.setAttribute('aria-busy', 'true');
+      status.classList.remove('error');
+      status.textContent = 'Updating…';
+      try { await opts.onPick(value); }
+      catch (e) {
+        status.classList.add('error');
+        status.textContent = e.message;
+      }
+      btn.removeAttribute('aria-busy');
+    }
+
+    btn.addEventListener('click', () => (pop.classList.contains('hidden') ? open() : close(true)));
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && pop.classList.contains('hidden')) { e.preventDefault(); open(); }
+    });
+    input.addEventListener('input', draw);
+    list.addEventListener('click', (e) => {
+      const row = e.target.closest('.cpick-opt');
+      if (row) pick(row.dataset.value);
+    });
+    list.addEventListener('pointermove', (e) => {
+      const row = e.target.closest('.cpick-opt');
+      if (row && row !== active) setActive(row);
+    });
+    pop.addEventListener('keydown', (e) => {
+      const rows = [...list.querySelectorAll('.cpick-opt')];
+      const at = rows.indexOf(active);
+      const inText = e.target === input;
+      let to = null;
+      if (e.key === 'ArrowDown') to = Math.min(at + 1, rows.length - 1);
+      else if (e.key === 'ArrowUp') to = Math.max(at - 1, 0);
+      else if (e.key === 'Home' && !inText) to = 0;
+      else if (e.key === 'End' && !inText) to = rows.length - 1;
+      else if (e.key === 'Enter' || (e.key === ' ' && !inText)) {
+        e.preventDefault();
+        if (active) pick(active.dataset.value);
+        return;
+      } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (to === null) return;
+      e.preventDefault();
+      setActive(rows[to], true);
+    });
+    root.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !root.contains(e.relatedTarget)) close();
+    });
+    return root;
+  }
+
   // Alerts: the latest news about the admin's keywords (from the websites the
   // admin chose) for the member's chosen country, above the activity feed. The
   // country picker here also sets which country's news the feed shows. An ad
@@ -2375,28 +2529,38 @@
     const panel = el(`
       <section class="alerts-panel card">
         <div class="alerts-head"><span>🔔 Alerts</span><span class="hint alerts-kw"></span></div>
-        <label class="alerts-country hint">🌍 Alerts &amp; news for <select></select> <span class="alerts-busy"></span></label>
         <div class="alerts-list"></div>
       </section>`);
     panel.querySelector('.alerts-kw').textContent = keywords.join(' · ');
 
-    // Country picker: '' follows the profile country.
-    const sel = panel.querySelector('select');
-    const opts = [{ value: '', label: data.chosen ? 'My profile country' : `My profile country (${data.country})` },
-      { value: 'Worldwide', label: 'Worldwide' }].concat((data.countries || []).map((c) => ({ value: c, label: c })));
-    opts.forEach((o) => sel.appendChild(Object.assign(document.createElement('option'), { value: o.value, textContent: o.label })));
-    sel.value = data.chosen ? data.country : '';
-    sel.addEventListener('change', async () => {
-      const busy = panel.querySelector('.alerts-busy');
-      sel.disabled = true;
-      busy.textContent = 'Loading…';
-      let next;
-      try { next = await api.put('/api/events/news-country', { country: sel.value }); }
-      catch (e) { sel.disabled = false; busy.textContent = e.message; return; }
-      renderAlertsInto(box, next);
-      const feed = document.getElementById('homeFeed');
-      if (feed) renderActivityInto(feed, { compact: false });
+    // After a pick the panel is drawn again: put keyboard focus back on the
+    // same picker.
+    const redraw = async (next, cls) => {
+      const hadFocus = box.contains(document.activeElement);
+      await renderAlertsInto(box, next);
+      const btn = box.querySelector(cls + ' .cpick-btn');
+      if (hadFocus && btn) btn.focus({ preventScroll: true });
+    };
+
+    // Country for alerts and news: '' follows the profile country.
+    const newsPick = countryPicker({
+      label: 'Alerts & news for',
+      icon: 'globe',
+      text: data.country,
+      note: data.chosen ? '' : 'Profile country',
+      value: data.chosen ? data.country : '',
+      top: [{ value: '', label: 'My profile country', hint: data.chosen ? '' : data.country },
+        { value: 'Worldwide', label: 'Worldwide', hint: 'News from every country' }],
+      countries: data.countries || [],
+      onPick: async (country) => {
+        const next = await api.put('/api/events/news-country', { country });
+        const feed = document.getElementById('homeFeed');
+        if (feed) renderActivityInto(feed, { compact: false });
+        await redraw(next, '.alerts-pick');
+      },
     });
+    newsPick.classList.add('alerts-pick');
+    panel.querySelector('.alerts-head').after(newsPick);
 
     const list = panel.querySelector('.alerts-list');
     if (keywords.length && !items.length) {
@@ -2430,24 +2594,23 @@
     const jobCountries = data.jobCountries || [];
     if (jobItems.length || jobCountries.length) {
       const sec = el(`<div class="alerts-jobs">
-          <label class="alerts-sub alerts-country">💼 Jobs in <select></select> <span class="alerts-busy hint"></span></label>
           <div class="alerts-list"></div>
         </div>`);
-      const jsel = sec.querySelector('select');
-      const jopts = [{ value: '', label: data.jobsChosen ? 'Same as alerts' : `Same as alerts (${data.jobsCountry})` },
-        { value: 'Worldwide', label: 'All countries' }];
       const listed = jobCountries.slice();
       if (data.jobsChosen && data.jobsCountry !== 'Worldwide' && !listed.includes(data.jobsCountry)) listed.push(data.jobsCountry);
-      listed.forEach((c) => jopts.push({ value: c, label: c }));
-      jopts.forEach((o) => jsel.appendChild(Object.assign(document.createElement('option'), { value: o.value, textContent: o.label })));
-      jsel.value = data.jobsChosen ? data.jobsCountry : '';
-      jsel.addEventListener('change', async () => {
-        const busy = sec.querySelector('.alerts-busy');
-        jsel.disabled = true;
-        busy.textContent = 'Loading…';
-        try { renderAlertsInto(box, await api.put('/api/events/jobs-country', { country: jsel.value })); }
-        catch (e) { jsel.disabled = false; busy.textContent = e.message; }
+      const jobsPick = countryPicker({
+        label: 'Jobs in',
+        icon: 'briefcase',
+        text: data.jobsCountry === 'Worldwide' ? 'All countries' : data.jobsCountry,
+        note: data.jobsChosen ? '' : 'Same as alerts',
+        value: data.jobsChosen ? data.jobsCountry : '',
+        top: [{ value: '', label: 'Same as alerts', hint: data.country },
+          { value: 'Worldwide', label: 'All countries', hint: 'Every job opening' }],
+        countries: listed.sort((a, b) => a.localeCompare(b)),
+        onPick: async (country) => redraw(await api.put('/api/events/jobs-country', { country }), '.jobs-pick'),
       });
+      jobsPick.classList.add('jobs-pick');
+      sec.prepend(jobsPick);
       const jl = sec.querySelector('.alerts-list');
       if (!jobItems.length) {
         jl.appendChild(el('<p class="hint alerts-empty"></p>')).textContent =
