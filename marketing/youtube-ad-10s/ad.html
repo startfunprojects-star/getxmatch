@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>getxmatch — 10 second YouTube ad</title>
+<style>
+  html, body { margin: 0; background: #0b1220; overflow: hidden; }
+  svg { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+/* The whole ad is one pure function of time: frame(t) returns the SVG for
+   second t (0–10). Opened in a browser it loops in real time; render.js steps
+   it frame by frame. Cuts sit on bar lines of the 120 BPM track (every 2 s). */
+const PAPER = '#f6f3ea', CARD = '#fffdf8', INK = '#1d2433', MUTED = '#5a6273', LINE = '#e2d9c6';
+const BLUE = '#1f4e8c', NAVY = '#132f58', WINE = '#8c2f39', GOLD = '#d6b264';
+const SERIF = "'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
+const SANS = "'Segoe UI', system-ui, Roboto, Arial, sans-serif";
+const DURATION = 10;
+
+// ---------- timing ----------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, d) => clamp((t - a) / d);
+const out = (k) => 1 - Math.pow(1 - k, 4);
+const inn = (k) => k * k * k;
+const inOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const back = (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2);
+const bump = (t, a, d) => { const k = prog(t, a, d); return k > 0 && k < 1 ? Math.sin(k * Math.PI) : 0; };
+
+// ---------- drawing ----------
+const ctx = document.createElement('canvas').getContext('2d');
+const width = (s, size, font, weight = 700, style = 'normal') => {
+  ctx.font = `${style} ${weight} ${size}px ${font}`;
+  return ctx.measureText(s).width;
+};
+const text = (s, x, y, size, o = {}) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-family="${o.font || SERIF}" font-weight="${o.weight || 700}"` +
+  ` font-style="${o.style || 'normal'}" fill="${o.fill || INK}" text-anchor="${o.anchor || 'start'}"` +
+  ` opacity="${o.opacity ?? 1}">${s}</text>`;
+const rect = (x, y, w, h, r, fill, extra = '') =>
+  `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" rx="${r}" fill="${fill}" ${extra}/>`;
+const group = (body, tf = '', opacity = 1) => `<g transform="${tf}" opacity="${opacity}">${body}</g>`;
+const scaleAt = (x, y, s) => `translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`;
+const tick = (x, y, s, color, k = 1) =>
+  `<path d="M${x - s * .5} ${y} l${s * .36} ${s * .36} l${s * .66} ${-s * .74}" fill="none" stroke="${color}"` +
+  ` stroke-width="${s * .2}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1 - k}"/>`;
+
+/* One of the two friends. look: -1..1, smile: 0 (flat) .. 1 (grin). */
+function friend(x, y, r, color, { look = 0, lookY = 0, smile = .4, blink = 0, tilt = 0, squash = 0, ring = 0 } = {}) {
+  const ex = r * .3, ey = -r * .12, dx = look * r * .2, dy = lookY * r * .14;
+  const eye = (sx) => `<ellipse cx="${sx * ex + dx}" cy="${ey + dy}" rx="${r * .095}" ry="${Math.max(r * .018, r * .15 * (1 - blink))}" fill="${CARD}"/>`;
+  const w = r * lerp(.2, .36, smile), my = r * .3 + dy * .6, deep = r * lerp(0, .36, smile);
+  const open = smile > .75
+    ? `<path d="M${-w + dx} ${my} Q${dx} ${my + deep * 1.9} ${w + dx} ${my} Z" fill="${CARD}" stroke="${CARD}" stroke-width="${r * .06}" stroke-linejoin="round"/>`
+    : `<path d="M${-w + dx} ${my} Q${dx} ${my + deep} ${w + dx} ${my}" fill="none" stroke="${CARD}" stroke-width="${r * .08}" stroke-linecap="round"/>`;
+  return `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${1 + squash} ${1 - squash})">` +
+    `<circle r="${r}" fill="${color}" ${ring ? `stroke="${CARD}" stroke-width="${ring}"` : ''}/>${eye(-1)}${eye(1)}${open}</g>`;
+}
+const blinkAt = (t, ...times) => Math.max(0, ...times.map((a) => bump(t, a, .16)));
+
+// ---------- 0–2 s: the question ----------
+function sceneHook(t) {
+  const leave = inn(prog(t, 1.78, .24));
+  const lines = [['How', 'well', 'do', 'you'], ['know', 'your'], ['best', 'friend?']];
+  const starts = [-1, -1, -1, -1, .25, .38, .6, .75]; // first line is already up on frame 0
+  let i = 0, s = '';
+  lines.forEach((words, row) => {
+    const hot = row === 2, size = hot ? 204 : 156, y = [375, 555, 780][row], style = hot ? 'italic' : 'normal';
+    let x = 130;
+    words.forEach((w) => {
+      const k = out(prog(t, starts[i++], .32));
+      s += text(w, x, y + (1 - k) * 70, size, { fill: hot ? WINE : INK, style, opacity: clamp(k * 1.6) });
+      x += width(w + ' ', size, SERIF, 700, style);
+    });
+  });
+  return group(s, `translate(${-leave * 1500} 0)`);
+}
+
+// ---------- 2–4 s: the same quiz ----------
+const OPTIONS = ['Beach', 'Books', 'Biryani'];
+function quizPanel(t, x, name, color, enter, hover, pick) {
+  const w = 700, k = out(prog(t, enter, .42)), top = 330, picked = back(prog(t, pick, .26));
+  let s = rect(x, top + 10, w, 570, 34, '#1d2433', 'opacity=".09"') + rect(x, top, w, 570, 34, CARD, `stroke="${LINE}" stroke-width="3"`);
+  s += text(name, x + w / 2, top + 154, 36, { font: SANS, weight: 600, fill: MUTED, anchor: 'middle' });
+  s += text('Perfect Sunday?', x + w / 2, top + 222, 60, { anchor: 'middle' });
+  OPTIONS.forEach((o, n) => {
+    const ox = x + 50, oy = top + 252 + n * 102, ow = w - 100, oh = 86;
+    const on = n === 2 && t >= pick, over = hover.some(([a, b, m]) => m === n && t >= a && t < b) && !on;
+    let row = rect(ox, oy, ow, oh, 18, over ? '#e6ebf0' : PAPER, `stroke="${over ? color : LINE}" stroke-width="3"`);
+    if (on) row += rect(ox, oy, ow * clamp(out(prog(t, pick, .2))), oh, 18, color);
+    row += text(o, ox + 34, oy + 57, 42, { font: SANS, weight: 600, fill: on ? '#fff' : INK });
+    if (on) row += tick(ox + ow - 58, oy + 45, 40, '#fff', prog(t, pick + .08, .18));
+    s += on ? group(row, scaleAt(ox + ow / 2, oy + oh / 2, lerp(.95, 1.03, picked))) : row;
+  });
+  return group(s, `translate(0 ${(1 - k) * 900})`);
+}
+const PICK_A = 2.75, PICK_B = 3.25;
+function sceneQuiz(t) {
+  const title = 'Take the same quiz.', k = out(prog(t, 2.02, .34));
+  let s = text(title, 960, 176 - (1 - k) * 60, 118, { anchor: 'middle', opacity: k });
+  s += quizPanel(t, 190, 'You', BLUE, 1.9, [[2.45, 2.6, 0], [2.6, PICK_A, 1]], PICK_A);
+  s += quizPanel(t, 1030, 'Your best friend', WINE, 1.98, [[2.8, 3.0, 0], [3.0, 3.12, 1], [3.12, PICK_B, 2]], PICK_B);
+  // Same answer: a gold link snaps across the gap.
+  const link = out(prog(t, 3.42, .2));
+  if (link > 0) {
+    const y = 829;
+    s += `<line x1="${960 - 128 * link}" y1="${y}" x2="${960 + 128 * link}" y2="${y}" stroke="${GOLD}" stroke-width="16" stroke-linecap="round"/>`;
+    const b = back(prog(t, 3.5, .28));
+    if (b > 0) s += group(`<circle cx="960" cy="${y}" r="56" fill="${GOLD}"/>` + tick(956, y + 2, 50, INK, prog(t, 3.56, .2)), scaleAt(960, y, Math.max(0.001, b)));
+  }
+  return s;
+}
+
+// ---------- 4–6 s: the match ----------
+const HIT = 5;
+function sceneMatch(t) {
+  const cx = 960, cy = 440, r = 292, C = 2 * Math.PI * r;
+  const count = inOut(prog(t, 4.1, HIT - 4.1)), pct = 90 * count;
+  const pop = 1 + .07 * bump(t, HIT, .34), enter = back(prog(t, 3.98, .4));
+  let ring = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="44"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${GOLD}" stroke-width="44" stroke-linecap="round"` +
+    ` stroke-dasharray="${C * pct / 100} ${C}" transform="rotate(-90 ${cx} ${cy})"/>`;
+  ring += text(`${Math.round(pct)}<tspan font-size="130" dy="-4">%</tspan>`, cx, cy + 62, 240, { fill: '#fff', anchor: 'middle' });
+  ring += text('match', cx, cy + 148, 76, { fill: GOLD, style: 'italic', anchor: 'middle' });
+  let s = '';
+  // Shockwave and confetti, both fired by the hit.
+  const wave = prog(t, HIT, .6);
+  if (wave > 0 && wave < 1) s += `<circle cx="${cx}" cy="${cy}" r="${r + 900 * out(wave)}" fill="none" stroke="${GOLD}" stroke-width="${26 * (1 - wave)}" opacity="${1 - wave}"/>`;
+  s += group(ring, scaleAt(cx, cy, Math.max(.001, enter * pop)));
+  const age = t - HIT;
+  if (age > 0) for (let n = 0; n < 170; n++) {
+    const rnd = (m) => { const v = Math.sin(n * 127.1 + m * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const side = n % 2 ? 1 : -1, a = -Math.PI / 2 + side * (.25 + rnd(1) * 1.15), v = 800 + rnd(2) * 1900;
+    const drag = (1 - Math.exp(-2.6 * age)) / 2.6;
+    const x = cx + side * 330 + Math.cos(a) * v * drag, y = cy + 40 + Math.sin(a) * v * drag + 520 * age * age;
+    const col = [GOLD, '#fffdf8', '#c8505d', '#8fb4ec'][n % 4], flip = Math.cos(age * (6 + rnd(3) * 9) + n);
+    s += `<g transform="translate(${x} ${y}) rotate(${rnd(4) * 360 + age * 300 * side}) scale(1 ${flip})">${rect(-12, -7, 24, 14, 3, col)}</g>`;
+  }
+  const line = out(prog(t, HIT + .1, .34));
+  s += text('9 of 10 answers in common', cx, 888 + (1 - line) * 50, 82, { fill: '#fff', anchor: 'middle', opacity: line });
+  return s;
+}
+
+// ---------- 6–8 s: everything else ----------
+function column(t, n, start, bg, fg, word, body) {
+  if (t <= start) return '';
+  const k = out(prog(t, start, .34)), x = n * 640, kw = out(prog(t, start + .08, .3));
+  return `<g transform="translate(${x} ${(1 - k) * 1080 * (n === 1 ? -1 : 1)})">` +
+    rect(0, -2, 642, 1084, 0, bg) + text(word, 64, 300 + (1 - kw) * 60, 158, { fill: fg }) + body + '</g>';
+}
+function sceneMore(t) {
+  // Vote
+  const bars = out(prog(t, 6.2, .6));
+  const bar = (y, label, pct, on) => rect(64, y, 512, 104, 20, CARD, `stroke="${on ? BLUE : LINE}" stroke-width="4"`) +
+    rect(64, y, 512 * pct / 100 * bars, 104, 20, on ? '#a9c2e4' : '#dfd8c8') +
+    text(label, 96, y + 68, 46, { font: SANS, weight: 600 }) +
+    text(`${Math.round(pct * bars)}%`, 546, y + 68, 46, { font: SANS, anchor: 'end' });
+  const vote = text('Chai or coffee?', 64, 462, 60) + bar(510, 'Chai', 64, true) + bar(636, 'Coffee', 36, false);
+  // Chat
+  const bubble = (a, x, y, w, s, mine) => {
+    const k = back(prog(t, a, .26));
+    return k <= 0 ? '' : group(rect(x, y, w, 110, 34, mine ? '#fff' : '#6d1f29') +
+      text(s, x + 36, y + 71, 46, { font: SANS, weight: 600, fill: mine ? INK : '#fff' }), scaleAt(mine ? x + w : x, y + 110, Math.max(.001, k)));
+  };
+  const chat = bubble(6.62, 64, 400, 420, 'Biryani Sunday?', false) + bubble(6.95, 268, 540, 308, 'Obviously!', true) + bubble(7.28, 64, 680, 268, 'See you!', false);
+  // Climb: "You" overtakes to first place.
+  const up = inOut(prog(t, 7.34, .36));
+  const row = (y, name, pts, me) => rect(64, y, 512, 112, 20, me ? INK : '#fffdf8', me ? '' : 'opacity=".62"') +
+    text(name, 176, y + 74, 48, { font: SANS, weight: me ? 700 : 600, fill: me ? '#fff' : INK }) +
+    text(pts, 546, y + 74, 44, { font: SANS, weight: 600, fill: me ? GOLD : INK, anchor: 'end' });
+  const ys = [400, 536, 672];
+  const ranks = ys.map((y, n) => text(n + 1, 118, y + 76, 54, { anchor: 'middle', fill: (n === 0 && up > .9) || (n === 2 && up < .1) ? GOLD : INK })).join('');
+  const climb = row(lerp(ys[0], ys[1], up), 'Asha', 310, false) + row(lerp(ys[1], ys[2], up), 'Kabir', 285, false) +
+    row(lerp(ys[2], ys[0], up), 'You', Math.round(lerp(260, 340, up)), true) + ranks;
+  return column(t, 0, 5.94, PAPER, INK, 'Vote.', vote) + column(t, 1, 6.44, WINE, '#fff', 'Chat.', chat) + column(t, 2, 6.94, GOLD, INK, 'Climb.', climb);
+}
+
+// ---------- 8–10 s: the name ----------
+function sceneEnd(t) {
+  const size = 236, y = 500, parts = ['get', 'x', 'match.com'];
+  const w = parts.map((p, n) => width(p, size, SERIF, 700, n === 1 ? 'italic' : 'normal'));
+  const x0 = 960 - (w[0] + w[1] + w[2]) / 2, xc = x0 + w[0] + w[1] / 2, xy = y - 52;
+  // Two strokes, one per friend, cross and settle into the x of the name.
+  const draw = out(prog(t, 8.0, .3)), shrink = inOut(prog(t, 8.22, .34)), fade = prog(t, 8.5, .1);
+  const len = lerp(620, 62, shrink), sw = lerp(120, 22, shrink), px = lerp(960, xc, shrink), py = lerp(470, xy, shrink);
+  const stroke = (dir, color) => {
+    const sx = px - dir * len, sy = py - len * .9, ex = px + dir * len, ey = py + len * .9;
+    return `<line x1="${sx}" y1="${sy}" x2="${lerp(sx, ex, draw)}" y2="${lerp(sy, ey, draw)}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  };
+  let s = '';
+  if (fade < 1 && draw > 0) s += group(stroke(1, BLUE) + stroke(-1, WINE), '', 1 - fade);
+  if (fade > 0) s += text('x', x0 + w[0], y, size, { fill: WINE, style: 'italic', opacity: fade });
+  const open = out(prog(t, 8.46, .36));
+  if (open > 0) {
+    s += text('get', x0 + (1 - open) * 130, y, size, { opacity: open });
+    s += text('match.com', x0 + w[0] + w[1] - (1 - open) * 130, y, size, { opacity: open });
+  }
+  const sub = out(prog(t, 8.7, .32));
+  s += text('Find out how well you match.', 960, 636 + (1 - sub) * 40, 78, { anchor: 'middle', fill: MUTED, weight: 400, opacity: sub });
+  const btn = back(prog(t, 8.96, .34)), press = .05 * bump(t, 9.46, .3);
+  if (btn > 0) s += group(rect(740, 716, 440, 140, 70, '#1d2433', 'opacity=".14" transform="translate(0 12)"') + rect(740, 716, 440, 140, 70, 'url(#btn)') +
+    text('Join free', 960, 808, 68, { font: SANS, fill: '#fff', anchor: 'middle' }), scaleAt(960, 786, Math.max(.001, btn - press)));
+  return s;
+}
+
+// ---------- the two friends, carried across scenes ----------
+function friends(t) {
+  if (t >= 6.4) return '';
+  const toQuiz = inOut(prog(t, 1.76, .44)), toMatch = inOut(prog(t, 3.8, .36));
+  const pos = (hook, quiz, match) => hook.map((v, n) => lerp(lerp(v, quiz[n], toQuiz), match[n], toMatch));
+  let [ax, ay, ar] = pos([1400, 600, 158], [540, 352, 92], [420, 470, 150]);
+  let [bx, by, br] = pos([1700, 512, 158], [1380, 352, 92], [1500, 470, 150]);
+  const hook = 1 - toQuiz, idle = Math.sin(t * Math.PI * 2);
+  ay += idle * 8 * hook; by -= idle * 8 * hook;
+  const jump = (d) => 120 * Math.abs(Math.sin(clamp((t - HIT - d) / .9) * Math.PI * 2)) * (t > HIT + d ? 1 - prog(t, HIT + d, 1) * .6 : 0);
+  ay -= jump(0); by -= jump(.08);
+  const won = t >= HIT, ring = 10 * toMatch;
+  const glance = t < .9 ? .1 : 1; // at .9 s they turn and eye each other
+  const turn = out(prog(t, .9, .16));
+  const a = { look: t < 2 ? lerp(-.5, 1, turn) * glance : t < 3.5 ? .1 : .9, lookY: t > 2.1 && t < 3.45 ? 1 : 0,
+    smile: won ? 1 : t > PICK_A ? .7 : t < 2 ? .15 : .35, blink: blinkAt(t, .62, 1.4, 2.34, 4.5), tilt: t < 2 ? 6 * turn * hook : 0, ring };
+  const b = { look: t < 2 ? lerp(.3, -1, turn) * glance : t < 3.5 ? -.1 : -.9, lookY: t > 2.1 && t < 3.45 ? 1 : 0,
+    smile: won ? 1 : t > PICK_B ? .7 : t < 2 ? .15 : .25, blink: blinkAt(t, .4, 1.55, 2.9, 4.36), tilt: t < 2 ? -6 * turn * hook : 0, ring };
+  a.squash = .05 * bump(t, PICK_A, .22); b.squash = .05 * bump(t, PICK_B, .22);
+  return friend(ax, ay, ar, BLUE, a) + friend(bx, by, br, WINE, b);
+}
+
+function frame(t) {
+  let s = `<defs><linearGradient id="btn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a5ea8"/><stop offset="1" stop-color="#173a6b"/></linearGradient></defs>`;
+  s += rect(0, 0, 1920, 1080, 0, PAPER);
+  if (t < 2.05) s += sceneHook(t);
+  if (t >= 1.88 && t < 4.3) s += sceneQuiz(t);
+  const iris = inOut(prog(t, 3.84, .34)); // navy floods out from the matched answer
+  if (iris > 0 && t < 8) s += `<circle cx="960" cy="${lerp(829, 540, iris)}" r="${iris * 1180}" fill="${NAVY}"/>`;
+  if (t >= 3.98 && t < 7.4) s += sceneMatch(t);
+  s += friends(t);
+  if (t >= 5.94 && t < 8.2) s += sceneMore(t);
+  const wipe = inOut(prog(t, 7.8, .26));
+  if (wipe > 0) s += rect(0, 1080 * (1 - wipe), 1920, 1082, 0, PAPER);
+  if (t >= 8) s += sceneEnd(t);
+  return s;
+}
+
+const stage = document.getElementById('stage');
+window.seek = (t) => { stage.innerHTML = frame(t); };
+window.DURATION = DURATION;
+if (!location.hash.includes('render')) {
+  const begin = performance.now();
+  const loop = (now) => { window.seek(((now - begin) / 1000) % DURATION); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else window.seek(0);
+</script>
+</body>
+</html>
