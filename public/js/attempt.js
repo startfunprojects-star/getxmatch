@@ -135,7 +135,11 @@
   if (kind === 'quiz') {
     var form = document.getElementById('gxQuizForm');
     if (!form) return;
-    var base = '/api/content/quizzes/' + id;
+    // Events (/events/:id) run on the same proctoring, but allow one entry and
+    // deduct nothing from the member's overall points: a stopped entry is over.
+    var isEvent = root.getAttribute('data-event') === '1';
+    var base = (isEvent ? '/api/contests/' : '/api/content/quizzes/') + id;
+    var noun = isEvent ? 'event' : 'quiz';
     // Opened from a standard-quiz challenge link (/quizzes/:id?challenge=…).
     var challengeToken = '';
     try { challengeToken = new URLSearchParams(window.location.search).get('challenge') || ''; } catch (_e) {}
@@ -193,6 +197,7 @@
     var maxPhone = 3;
     var camReason = null;
     function phoneLine() {
+      if (isEvent) return ' Phone seen ' + phoneStrikes + ' of ' + maxPhone + ' times. At ' + maxPhone + ' your entry ends.';
       return ' Phone seen ' + phoneStrikes + ' of ' + maxPhone + ' times — the ' + maxPhone +
         (maxPhone === 3 ? 'rd' : 'th') + ' time stops the quiz, deducts ' + penalty + ' points and you can’t attempt it again for 24 hours.';
     }
@@ -202,6 +207,7 @@
         .then(function (r) {
           var d = r.data || {};
           if (d.terminated) {
+            if (isEvent) { showStopped('A phone was seen in front of the screen ' + maxPhone + ' times.'); return; }
             showLocked(d.lockedUntil || Date.now() + 864e5,
               'Quiz stopped — a phone was seen in front of the screen ' + (d.maxPhone || maxPhone) + ' times. ' +
                 (d.penalty || penalty) + ' points were deducted from your score.');
@@ -311,7 +317,18 @@
       stopCam();
     }
 
+    function showStopped(why) {
+      closeAttempt();
+      showNote('<strong>Your entry has ended.</strong><div>' + esc(why) + ' It won’t be ranked.</div>');
+    }
+
     function showLocked(until, lead) {
+      closeAttempt();
+      showNote('<strong>' + esc(lead || 'You can’t attempt this quiz right now.') + '</strong>' +
+        '<div>You can attempt it again after ' + esc(fmtUntil(until)) + '.</div>');
+    }
+
+    function closeAttempt() {
       stopMonitoring();
       exitFs();
       form.hidden = true;
@@ -320,15 +337,13 @@
       warn.hidden = true;
       if (intro) intro.hidden = true;
       if (hintEl) hintEl.hidden = true;
-      showNote('<strong>' + esc(lead || 'You can’t attempt this quiz right now.') + '</strong>' +
-        '<div>You can attempt it again after ' + esc(fmtUntil(until)) + '.</div>');
     }
 
     function showWarning(title, msg, canReturn) {
       warnTitle.textContent = title;
       warnMsg.textContent = msg;
       returnBtn.hidden = !canReturn;
-      returnBtn.textContent = fsSupported ? 'Return to full screen' : 'Continue the quiz';
+      returnBtn.textContent = fsSupported ? 'Return to full screen' : 'Continue the ' + noun;
       warn.hidden = false;
       form.hidden = true;
       if (canReturn) returnBtn.focus();
@@ -388,7 +403,7 @@
       progressEl.textContent = 'Question ' + (qIndex + 1) + ' of ' + total;
       // Standard quizzes keep the score hidden until the end (points is null).
       earnedEl.textContent = !state.maxPoints ? '' : state.points == null ? 'Score shown at the end' : state.points + ' / ' + state.maxPoints + ' pts';
-      submitBtn.textContent = qIndex === total - 1 ? 'Finish quiz' : 'Next';
+      submitBtn.textContent = qIndex === total - 1 ? 'Finish ' + noun : 'Next';
       submitBtn.disabled = false;
       step.hidden = false;
       if (secs && state.remainingMs != null) {
@@ -432,31 +447,32 @@
       var now = Date.now();
       if (now - lastStrikeAt < GRACE_MS) return;
       lastStrikeAt = now;
-      showWarning('You left the quiz', 'Checking…', false);
+      showWarning('You left the ' + noun, 'Checking…', false);
       postJson(base + '/proctor/violation', { session: session, reason: reason }, true)
         .then(function (r) {
           var d = r.data || {};
           if (d.terminated) {
+            if (isEvent) { showStopped('You left full screen a second time.'); return; }
             showLocked(d.lockedUntil || Date.now() + 864e5,
               'Quiz stopped — you left the quiz a second time. ' + (d.penalty || penalty) + ' points were deducted from your score.');
             return;
           }
           if (typeof d.strikes === 'number') updateStrikes(d.strikes);
           showWarning(
-            'Warning: you left the quiz',
-            (detail ? detail + '. ' : '') + 'The quiz must stay in full screen. If you leave it again, the quiz will stop, ' +
-              'you won’t be able to attempt it for 24 hours and ' + penalty + ' points will be deducted from your score.',
+            'Warning: you left the ' + noun,
+            (detail ? detail + '. ' : '') + (isEvent ? 'Stay in full screen until you finish. If you leave again, your entry ends and won’t be ranked.' : 'The quiz must stay in full screen. If you leave it again, the quiz will stop, ' +
+              'you won’t be able to attempt it for 24 hours and ' + penalty + ' points will be deducted from your score.'),
             true
           );
         })
         .catch(function () {
-          showWarning('Warning: you left the quiz', 'The quiz must stay in full screen until you submit.', true);
+          showWarning('Warning: you left the ' + noun, 'Stay in full screen until you submit.', true);
         });
     }
 
     returnBtn.addEventListener('click', function () {
       var p = envProblem();
-      if (p) { warnMsg.textContent = p + ' — turn it off, then return to the quiz.'; return; }
+      if (p) { warnMsg.textContent = p + ' — turn it off, then return to the ' + noun + '.'; return; }
       var go = function () { lastStrikeAt = Date.now(); warn.hidden = true; form.hidden = false; };
       if (!fsSupported || fsElement()) { go(); return; }
       enterFs().then(function (ok) {
@@ -483,7 +499,7 @@
       } catch (_e) {}
     });
 
-    if (loggedIn) {
+    if (loggedIn && !isEvent) {
       fetch(base + '/proctor' + (challengeToken ? '?challenge=' + encodeURIComponent(challengeToken) : ''), { credentials: 'same-origin' })
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (d) {
@@ -517,9 +533,9 @@
     }
 
     startBtn.addEventListener('click', function () {
-      if (!loggedIn) { promptRegister('attempt this quiz'); return; }
+      if (!loggedIn) { promptRegister(isEvent ? 'enter this event' : 'attempt this quiz'); return; }
       var p = envProblem();
-      if (p) { showNote(esc(p) + ' — turn it off, then start the quiz.'); return; }
+      if (p) { showNote(esc(p) + ' — turn it off, then start the ' + noun + '.'); return; }
       // Step 1: turn the camera on and load the check. (Full screen needs a
       // fresh click, and the camera prompt would use it up, so the quiz itself
       // starts on the next click.)
@@ -541,7 +557,7 @@
           camIntro.hidden = true;
           startBtn.disabled = false;
           startBtn.textContent = label;
-          showNote('<strong>This quiz needs your camera.</strong> ' + esc(err && err.message ? err.message : 'Could not turn on the camera.'));
+          showNote('<strong>This ' + noun + ' needs your camera.</strong> ' + esc(err && err.message ? err.message : 'Could not turn on the camera.'));
         });
         return;
       }
@@ -550,11 +566,11 @@
       postJson(base + '/proctor/start', challengeToken ? { challenge: challengeToken } : {})
         .then(function (r) {
           var d = r.data || {};
-          if (r.status === 401) { loggedIn = false; startBtn.disabled = false; exitFs(); promptRegister('attempt this quiz'); return; }
-          if (r.status === 423) { showLocked(d.lockedUntil); return; }
+          if (r.status === 401) { loggedIn = false; startBtn.disabled = false; exitFs(); promptRegister(isEvent ? 'enter this event' : 'attempt this quiz'); return; }
+          if (r.status === 423) { if (isEvent) showStopped(d.error); else showLocked(d.lockedUntil); return; }
           if (!(r.status >= 200 && r.status < 300 && d.session)) {
             startBtn.disabled = false; exitFs();
-            showNote(esc(d.error || 'Could not start the quiz. Please try again.'));
+            showNote(esc(d.error || 'Could not start the ' + noun + '. Please try again.'));
             return;
           }
           session = d.session;
@@ -565,7 +581,7 @@
           fsReady.then(function (ok) {
             if (!ok && fsSupported) {
               startBtn.disabled = false;
-              showNote('Your browser blocked full screen. Allow full screen for this site, then start the quiz again.');
+              showNote('Your browser blocked full screen. Allow full screen for this site, then start the ' + noun + ' again.');
               return;
             }
             begin(d.strikes || 0, d.state);
@@ -728,7 +744,7 @@
         .then(function (r) {
           answering = false;
           var d = r.data || {};
-          if (r.status === 423) { showLocked(d.lockedUntil); return; }
+          if (r.status === 423) { if (isEvent) showStopped(d.error); else showLocked(d.lockedUntil); return; }
           if (!(r.status >= 200 && r.status < 300 && d.state)) {
             submitBtn.disabled = false;
             showNote(esc(d.error || 'Could not save your answer. Please try again.'));
@@ -753,20 +769,33 @@
       sendAnswer(false);
     });
 
+    // Event finished: the score, the rank so far, and a fresh leaderboard.
+    function showEventResult(d) {
+      form.hidden = true;
+      var box = root.querySelector('.gx-result');
+      box.hidden = false;
+      box.innerHTML = '<h2>You’re on the leaderboard 🎉</h2>' +
+        '<p>You scored <strong>' + d.points + ' of ' + d.maxPoints + ' points</strong>, with ' + d.correct + ' of ' + d.total + ' correct.' +
+        (d.rank ? ' You’re <strong>#' + d.rank + '</strong> so far; others can still pass you until the event ends.' : '') + '</p>' +
+        '<p style="margin-top:14px"><a class="cta" href="#leaderboard">See the leaderboard</a></p>';
+      document.dispatchEvent(new CustomEvent('gx:event-finished'));
+    }
+
     // All questions answered: lock in the attempt and get the share link.
     function finish() {
       finishing = true;
       stopQuestionTimer();
       submitBtn.disabled = true;
-      postJson(base + '/match', { session: session })
+      postJson(base + (isEvent ? '/finish' : '/match'), { session: session })
         .then(function (r) {
           var d = r.data || {};
-          if (r.status === 423) { showLocked(d.lockedUntil); return; }
+          if (r.status === 423) { if (isEvent) showStopped(d.error); else showLocked(d.lockedUntil); return; }
           if (r.status >= 200 && r.status < 300 && (d.token || d.total)) {
             stopMonitoring();
             exitFs();
             bar.hidden = true;
             step.hidden = true;
+            if (isEvent) { showEventResult(d); return; }
             if (d.challengeDone) {
               form.hidden = true;
               if (hintEl) hintEl.hidden = true;

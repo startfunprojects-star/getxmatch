@@ -83,6 +83,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/content', contentRoutes);
+app.use('/api/contests', require('./src/routes/contests')); // events: prize quizzes with their own leaderboards
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/groups', groupRoutes);

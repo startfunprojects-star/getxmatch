@@ -105,6 +105,16 @@ self-host on a single VPS: no external database or storage service required.
 - **Quizzes, Polls & Blogs** — admin-authored content users can engage with:
   take quizzes (auto-graded, attempts recorded), vote in polls (live tallies),
   and read blog posts. All are created/edited/deleted from the admin dashboard.
+- **Events** — prize quizzes (`/events`, `src/contests.js`). Each has a pool of
+  questions; every member gets one entry with its own random draw, under the
+  same full-screen and camera rules as a quiz. An event has a start and end
+  time, prizes by rank, sponsor details and **its own leaderboard** (points,
+  then the faster time); its points never count toward Kings & Queens. The admin
+  dashboard's **Events** tab creates events (questions can be pasted in bulk),
+  lists every entry with contact details and warning signs, disqualifies
+  entries, and announces the results, which notifies the winners. Prizes are
+  sent by the admin; the site moves no money. In the code these are "contests",
+  because `/api/events` and `admin_events` are the Recent Activity feed.
 - **Highway** — each member's **recommended feed**, and where members land
   after signing in. Any registered member can post text (a "statement"),
   photos/videos and/or links (YouTube videos embed inline; Instagram/Facebook

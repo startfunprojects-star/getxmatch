@@ -383,9 +383,10 @@
   const TABS = [
     ['users', 'Users'],
     ['quizzes', 'Quizzes'],
+    ['contests', 'Events'],
     ['polls', 'Polls'],
     ['blogs', 'Blogs'],
-    ['events', 'Recent Events'],
+    ['events', 'Announcements'],
     ['activity', 'Activity'],
     ['news', 'News'],
     ['ads', 'Ads'],
@@ -437,6 +438,7 @@
     stopPolling();
     if (tab === 'users') return renderUsersTab();
     if (tab === 'quizzes') return renderQuizzesTab();
+    if (tab === 'contests') return renderContestsTab();
     if (tab === 'polls') return renderPollsTab();
     if (tab === 'blogs') return renderBlogsTab();
     if (tab === 'events') return renderEventsTab();
@@ -1024,6 +1026,276 @@
       box.appendChild(item);
     });
     if (pager) box.appendChild(pager);
+  }
+
+  /* ==================================================================
+     Events tab: prize quizzes drawn from a question pool (src/contests.js)
+  ================================================================== */
+  const CT_PHASE = { draft: 'Draft', upcoming: 'Coming up', live: 'Live now', ended: 'Ended' };
+  let contestsCache = [];
+
+  async function renderContestsTab() {
+    tabHost().innerHTML = `
+      <div class="admin-split">
+        <div class="admin-main"><div class="admin-card" id="ctMain"></div></div>
+        <aside class="admin-side"><div class="admin-card"><h2>All events</h2><div id="ctList" class="count">Loading…</div></div></aside>
+      </div>`;
+    renderContestEditor(null);
+    await loadContestList();
+  }
+
+  async function loadContestList() {
+    try { contestsCache = (await api.get('/api/admin/contests')).events; }
+    catch (e) {
+      if (e.status === 401) return renderLogin(true);
+      const box = document.getElementById('ctList');
+      if (box) box.textContent = e.message;
+      return;
+    }
+    paintContestList();
+  }
+
+  function paintContestList() {
+    const box = document.getElementById('ctList');
+    if (!box) return;
+    if (!contestsCache.length) { box.innerHTML = '<div class="count">No events yet.</div>'; return; }
+    box.innerHTML = '';
+    const { slice, pager } = pageFor('contests', contestsCache, paintContestList);
+    slice.forEach((c) => {
+      const item = el(`
+        <div class="admin-item">
+          <h3>${esc(c.title)}</h3>
+          <div class="count"><strong>${CT_PHASE[c.phase]}</strong>${c.phase === 'ended' ? (c.announced ? ' · results announced' : ' · <strong>results not announced</strong>') : ''}<br>
+            ${esc(fmtDate(c.startsAt))} to ${esc(fmtDate(c.endsAt))}<br>
+            ${c.entries} ${c.entries === 1 ? 'entry' : 'entries'} · pool of ${c.pool.length}${c.sponsor ? ` · sponsor: ${esc(c.sponsor.name)}` : ''}</div>
+          <div class="admin-item-actions">
+            <button class="ghost small" data-entries>Entries</button>
+            <button class="ghost small" data-edit>Edit</button>
+            <button class="danger small" data-del>Delete</button>
+          </div>
+        </div>`);
+      item.querySelector('[data-entries]').addEventListener('click', () => { renderContestEntries(c.id); window.scrollTo(0, 0); });
+      item.querySelector('[data-edit]').addEventListener('click', () => { renderContestEditor(c); window.scrollTo(0, 0); });
+      item.querySelector('[data-del]').addEventListener('click', async () => {
+        if (!confirm(`Delete “${c.title}”${c.entries ? `, its leaderboard and all ${c.entries} entries` : ''}? This can’t be undone.`)) return;
+        try { await api.del('/api/admin/contests/' + c.id); renderContestEditor(null); loadContestList(); } catch (e) { alert(e.message); }
+      });
+      box.appendChild(item);
+    });
+    if (pager) box.appendChild(pager);
+  }
+
+  // A timestamp as a datetime-local value in the admin's own time zone.
+  function toLocalInput(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  // Pasted questions, one per line: Question | option | *correct option | option
+  function parsePastedQuestions(raw) {
+    const out = [];
+    const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line, i) => {
+      const [prompt, ...opts] = line.split('|').map((x) => x.trim()).filter(Boolean);
+      const marked = opts.filter((o) => o.startsWith('*'));
+      if (!prompt || opts.length < 2) throw new Error(`Line ${i + 1} needs a question and at least two options, separated by |`);
+      if (marked.length !== 1) throw new Error(`Line ${i + 1} needs exactly one correct option, marked with *`);
+      out.push({ prompt, options: opts.map((o) => o.replace(/^\*\s*/, '')), answer: opts.indexOf(marked[0]) });
+    });
+    return out;
+  }
+
+  function renderContestEditor(c) {
+    const host = document.getElementById('ctMain');
+    const sp = (c && c.sponsor) || {};
+    const locked = !!(c && c.entries); // scoring is fixed once someone has entered
+    const num = (id, label, value, min, max) => `<label class="qb-setting">${label}
+      <input type="number" id="${id}" min="${min}" max="${max}" step="1" value="${value}"${locked ? ' disabled' : ''} /></label>`;
+    host.innerHTML = `
+      <h2>${c ? 'Edit event' : 'Create event'}</h2>
+      <p class="count">An event is a quiz with prizes. Each member gets one entry, with questions drawn at random from the pool, and the event has its own leaderboard. Event points don’t count toward Kings &amp; Queens.</p>
+      ${locked ? '<p class="count"><strong>Members have already entered,</strong> so the start time and scoring are locked.</p>' : ''}
+      <label for="ctTitle">Title</label><input id="ctTitle" maxlength="150" value="${esc(c ? c.title : '')}" />
+      <label for="ctDesc">Description</label><textarea id="ctDesc" maxlength="1000">${esc(c ? c.description : '')}</textarea>
+      <div class="qb-settings">
+        <label class="qb-setting">Starts (your time)<input type="datetime-local" id="ctStart" value="${toLocalInput(c && c.startsAt)}"${locked ? ' disabled' : ''} /></label>
+        <label class="qb-setting">Ends (your time)<input type="datetime-local" id="ctEnd" value="${toLocalInput(c && c.endsAt)}"${c && c.announced ? ' disabled' : ''} /></label>
+      </div>
+
+      <h3>Prizes</h3>
+      <label for="ctHeadline">Prize headline</label><input id="ctHeadline" maxlength="120" value="${esc(c ? c.prizeHeadline : '')}" placeholder="₹10,000 in prizes" />
+      <label for="ctPrizes">Prizes by rank, one per line</label>
+      <textarea id="ctPrizes" rows="4" placeholder="₹5,000&#10;₹3,000&#10;₹2,000">${esc(c ? c.prizes.join('\n') : '')}</textarea>
+      <p class="count">The first line goes to 1st place, the second to 2nd, and so on. You send prizes to the winners yourself.</p>
+
+      <h3>Sponsor</h3>
+      <label for="ctSpName">Sponsor name (leave empty for none)</label><input id="ctSpName" maxlength="120" value="${esc(sp.name || '')}" />
+      <label for="ctSpAbout">About the sponsor</label><textarea id="ctSpAbout" maxlength="1000">${esc(sp.about || '')}</textarea>
+      <label for="ctSpUrl">Sponsor website</label><input id="ctSpUrl" type="url" maxlength="500" value="${esc(sp.url || '')}" placeholder="https://" />
+      <label for="ctLogo">Sponsor logo</label>
+      ${sp.logo ? `<p><img src="${esc(sp.logo)}" alt="Current logo" style="max-width:120px;max-height:80px;background:#fff;border-radius:8px" /> <label class="qb-correct" style="display:inline-flex"><input type="checkbox" id="ctLogoRm" /> Remove logo</label></p>` : ''}
+      <input id="ctLogo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" />
+
+      <h3>Questions</h3>
+      <div class="qb-settings">
+        ${num('ctCount', 'Questions per member', c ? c.questionCount : 10, 1, 100)}
+        ${num('ctPoints', 'Points per question', c ? c.pointsEach : 10, 1, 1000)}
+        ${num('ctSeconds', 'Seconds per question', c ? c.secondsEach : 30, 5, 3600)}
+        ${num('ctNeg', 'Points off per unanswered question', c ? c.negativeMarks : 0, 0, 1000)}
+      </div>
+      <p class="count" id="ctPoolStatus"></p>
+      <details class="qb-question"><summary>Paste many questions at once</summary>
+        <label for="ctPaste">One question per line. Separate the options with | and put * before the correct one.</label>
+        <textarea id="ctPaste" rows="5" placeholder="What is the capital of Japan? | Seoul | *Tokyo | Beijing | Osaka"></textarea>
+        <div class="admin-item-actions"><button type="button" class="ghost small" id="ctPasteAdd">Add to pool</button></div>
+        <div class="msg" id="ctPasteMsg"></div>
+      </details>
+      <div id="ctPool" class="qb-graded"></div>
+      <div class="admin-item-actions"><button type="button" class="ghost small" id="ctAddQ">+ Add question</button></div>
+
+      <label for="ctRules">Extra rules (optional)</label>
+      <textarea id="ctRules" maxlength="4000" placeholder="Who can enter, how prizes are sent, by when…">${esc(c ? c.rules : '')}</textarea>
+      <div class="admin-item-actions">
+        ${locked ? '' : '<button type="button" class="ghost" id="ctDraft">Save as draft</button>'}
+        <button type="button" class="primary" id="ctPublish">${c && c.status === 'published' ? 'Save changes' : 'Publish event'}</button>
+        ${c ? '<button type="button" class="ghost" id="ctCancel">Cancel</button>' : ''}
+      </div>
+      <div class="msg" id="ctMsg"></div>`;
+    const $ = (id) => host.querySelector('#' + id);
+    const poolBox = $('ctPool');
+    const sync = () => {
+      const blocks = poolBox.querySelectorAll('.qb-pool-q');
+      blocks.forEach((b, i) => { b.querySelector('.qb-pool-label').textContent = 'Question ' + (i + 1); });
+      const need = Number($('ctCount').value) || 0;
+      $('ctPoolStatus').textContent = `${blocks.length} in the pool, ${need} drawn for each member. ` + (blocks.length < need
+        ? `Add ${need - blocks.length} more to publish.`
+        : blocks.length < need * 3 ? `A pool of ${need * 3} or more makes it harder for members to share answers.` : '');
+    };
+    const add = (q) => {
+      const b = poolBlock(q);
+      b.querySelector('.qb-rm-q').addEventListener('click', () => { b.remove(); sync(); });
+      poolBox.appendChild(b);
+    };
+    (c && c.pool.length ? c.pool : [null]).forEach(add);
+    sync();
+    $('ctCount').addEventListener('input', sync);
+    $('ctAddQ').addEventListener('click', () => { add(null); sync(); });
+    $('ctPasteAdd').addEventListener('click', () => {
+      const msg = $('ctPasteMsg');
+      try {
+        const qs = parsePastedQuestions($('ctPaste').value);
+        if (!qs.length) throw new Error('Paste at least one question first.');
+        // Drop untouched blank questions so they don't block publishing.
+        poolBox.querySelectorAll('.qb-pool-q').forEach((b) => { if (!b.querySelector('.qb-prompt').value.trim() && !readOptions(b).options.length) b.remove(); });
+        qs.forEach(add);
+        sync();
+        $('ctPaste').value = '';
+        msg.className = 'msg ok'; msg.textContent = `Added ${qs.length} question${qs.length === 1 ? '' : 's'}.`;
+      } catch (e) { msg.className = 'msg error'; msg.textContent = e.message; }
+    });
+    if ($('ctCancel')) $('ctCancel').addEventListener('click', () => renderContestEditor(null));
+
+    const save = async (status) => {
+      const msg = $('ctMsg');
+      msg.className = 'msg'; msg.textContent = '';
+      const pool = [];
+      poolBox.querySelectorAll('.qb-pool-q').forEach((b) => {
+        const prompt = b.querySelector('.qb-prompt').value.trim();
+        const { options, answer } = readOptions(b);
+        if (prompt || options.length) pool.push({ prompt, options, answer });
+      });
+      // Locked times go back exactly as they were (the inputs drop seconds).
+      const at = (id, was) => ($(id).value === toLocalInput(was) ? was : new Date($(id).value).getTime());
+      const data = {
+        status, pool,
+        title: $('ctTitle').value, description: $('ctDesc').value, rules: $('ctRules').value,
+        startsAt: at('ctStart', c && c.startsAt), endsAt: at('ctEnd', c && c.endsAt),
+        prizeHeadline: $('ctHeadline').value, prizes: $('ctPrizes').value.split('\n'),
+        sponsorName: $('ctSpName').value, sponsorAbout: $('ctSpAbout').value, sponsorUrl: $('ctSpUrl').value,
+        questionCount: $('ctCount').value, pointsEach: $('ctPoints').value, secondsEach: $('ctSeconds').value, negativeMarks: $('ctNeg').value,
+        removeLogo: !!($('ctLogoRm') && $('ctLogoRm').checked),
+      };
+      const fd = new FormData();
+      fd.append('data', JSON.stringify(data));
+      if ($('ctLogo').files[0]) fd.append('logo', $('ctLogo').files[0]);
+      const buttons = host.querySelectorAll('#ctDraft, #ctPublish');
+      buttons.forEach((b) => { b.disabled = true; });
+      try {
+        if (c) await api.putForm('/api/admin/contests/' + c.id, fd);
+        else await api.postForm('/api/admin/contests', fd);
+        renderContestEditor(null);
+        const done = host.querySelector('#ctMsg');
+        done.className = 'msg ok'; done.textContent = status === 'draft' ? 'Draft saved.' : 'Event saved and visible to members.';
+        loadContestList();
+      } catch (e) {
+        buttons.forEach((b) => { b.disabled = false; });
+        msg.className = 'msg error'; msg.textContent = e.message;
+      }
+    };
+    if ($('ctDraft')) $('ctDraft').addEventListener('click', () => save('draft'));
+    $('ctPublish').addEventListener('click', () => save('published'));
+  }
+
+  // One event's entries: its leaderboard plus everyone unranked, with contact
+  // details for sending prizes and the signs worth checking first.
+  async function renderContestEntries(id) {
+    const host = document.getElementById('ctMain');
+    host.innerHTML = '<div class="count">Loading…</div>';
+    let event; let entries;
+    try { ({ event, entries } = await api.get(`/api/admin/contests/${id}/entries`)); }
+    catch (e) { if (e.status === 401) return renderLogin(true); host.textContent = e.message; return; }
+    const s = event.stats;
+    host.innerHTML = `
+      <h2>${esc(event.title)}</h2>
+      <p class="count"><strong>${CT_PHASE[event.phase]}</strong> · ${s.entries} ${s.entries === 1 ? 'entry' : 'entries'}: ${s.ranked} ranked, ${s.playing} still playing, ${s.stopped} stopped, ${s.disqualified} disqualified${event.status === 'published' ? ` · <a href="/events/${event.id}" target="_blank" rel="noopener">View event page</a>` : ''}</p>
+      <p class="count">${event.announced ? `Results announced ${esc(fmtDate(event.announcedAt))}.`
+    : event.phase === 'ended' ? 'Check the winners, disqualify anyone who broke the rules, then announce. Announcing notifies the winners, posts the results on Recent Activity and can’t be undone.'
+      : 'You can announce the results once the event has ended.'}</p>
+      ${event.phase === 'ended' && !event.announced ? '<div class="admin-item-actions"><button type="button" class="primary" id="ctAnnounce">Announce results</button></div>' : ''}
+      <div class="msg" id="ctMsg"></div>
+      <div id="ctEntries"></div>`;
+    const msg = host.querySelector('#ctMsg');
+    const fail = (e) => { msg.className = 'msg error'; msg.textContent = e.message; };
+    if (host.querySelector('#ctAnnounce')) host.querySelector('#ctAnnounce').addEventListener('click', async () => {
+      const winners = entries.filter((x) => x.prize).map((x) => `#${x.rank} ${x.displayName}: ${x.prize}`).join('\n') || 'No one won a prize.';
+      if (!confirm(`Announce these results?\n\n${winners}`)) return;
+      try { await api.post(`/api/admin/contests/${id}/announce`, {}); await renderContestEntries(id); loadContestList(); } catch (e) { fail(e); }
+    });
+
+    const paint = () => {
+      const box = host.querySelector('#ctEntries');
+      if (!entries.length) { box.innerHTML = '<div class="count">No one has entered yet.</div>'; return; }
+      const { slice, pager } = pageFor('contestEntries' + id, entries, paint);
+      box.innerHTML = `<div class="table-scroll"><table class="users"><thead><tr><th>Rank</th><th>Member</th><th>Score</th><th>Time</th><th>Prize</th><th>Checks</th><th></th></tr></thead><tbody></tbody></table></div>`;
+      const tbody = box.querySelector('tbody');
+      slice.forEach((x) => {
+        const state = x.disqualified ? 'Disqualified' : x.status === 'stopped' ? 'Stopped' : x.status === 'active' ? 'Playing' : '#' + x.rank;
+        const checks = [
+          x.stopReason,
+          x.strikes && x.status !== 'stopped' ? `Left full screen ${x.strikes}×` : '',
+          x.phoneStrikes && x.status !== 'stopped' ? `Phone seen ${x.phoneStrikes}×` : '',
+          x.linkedTo.length ? `Same device as @${x.linkedTo.join(', @')}` : '',
+        ].filter(Boolean);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${state}</strong></td>
+          <td><strong>${esc(x.displayName)}</strong><div class="count">@${esc(x.username)}<br>${esc(x.email)}<br>${esc([x.country, x.dob && 'born ' + x.dob].filter(Boolean).join(' · '))}</div></td>
+          <td>${x.points}<div class="count">${x.correct} of ${event.questionCount} correct</div></td>
+          <td>${x.durationMs == null ? '' : (x.durationMs / 1000).toFixed(1) + ' s'}</td>
+          <td>${esc(x.prize || '')}</td>
+          <td>${checks.length ? checks.map(esc).join('<br>') : 'None'}</td>
+          <td>${event.announced || x.status !== 'completed' ? '' : `<button class="${x.disqualified ? 'ghost' : 'danger'} small">${x.disqualified ? 'Reinstate' : 'Disqualify'}</button>`}</td>`;
+        const btn = tr.querySelector('button');
+        if (btn) btn.addEventListener('click', async () => {
+          if (!x.disqualified && !confirm(`Disqualify ${x.displayName}? They leave the leaderboard and everyone below moves up. You can reinstate them until the results are announced.`)) return;
+          try { await api.put(`/api/admin/contests/${id}/entries/${x.id}`, { disqualified: !x.disqualified }); renderContestEntries(id); } catch (e) { fail(e); }
+        });
+        tbody.appendChild(tr);
+      });
+      if (pager) box.appendChild(pager);
+    };
+    paint();
   }
 
   /* ==================================================================
@@ -2240,7 +2512,7 @@
 
   async function renderEventsTab() {
     const host = tabHost();
-    host.innerHTML = '<div class="admin-card" id="eventEditor"></div><div class="admin-card"><h2>Curated events</h2><p class="count">These appear on the Recent Events feed alongside automatic activity (friendships, chats, discussions, quiz attempts).</p><div id="eventList" class="count">Loading…</div></div>';
+    host.innerHTML = '<div class="admin-card" id="eventEditor"></div><div class="admin-card"><h2>Announcements</h2><p class="count">These appear on the Recent Events feed alongside automatic activity (friendships, chats, discussions, quiz attempts).</p><div id="eventList" class="count">Loading…</div></div>';
     renderEventEditor(null);
     await loadEventList();
   }
@@ -2248,7 +2520,7 @@
   function renderEventEditor(ev) {
     const host = document.getElementById('eventEditor');
     host.innerHTML = `
-      <h2>${ev ? 'Edit event' : 'Create event / announcement'}</h2>
+      <h2>${ev ? 'Edit announcement' : 'Create announcement'}</h2>
       <label>Title</label><input id="evTitle" value="${esc(ev ? ev.title : '')}" />
       <label>Body</label><textarea id="evBody">${esc(ev ? ev.body : '')}</textarea>
       <div class="admin-item-actions">
@@ -2285,7 +2557,7 @@
     const box = document.getElementById('eventList');
     if (!box) return;
     const events = eventsCache;
-    if (!events.length) { box.innerHTML = '<div class="count">No curated events yet.</div>'; return; }
+    if (!events.length) { box.innerHTML = '<div class="count">No announcements yet.</div>'; return; }
     box.innerHTML = '';
     const { slice, pager } = pageFor('events', events, paintEventList);
     slice.forEach((ev) => {

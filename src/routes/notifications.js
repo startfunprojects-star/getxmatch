@@ -5,7 +5,8 @@
 //     or the member completed someone else's link (stored rows, see
 //     addMatchNotifications), each with the compatibility score;
 //   - new followers, with the points the follow earned the member;
-//   - new quizzes and polls published since the member's previous login
+//   - prizes won in events, once the admin announces the results;
+//   - new quizzes, polls and events published since the member's previous login
 //     (computed live from created_at).
 // "Unread" = anything newer than when the member last opened the section.
 
@@ -95,6 +96,10 @@ function buildItems(userId) {
         items.push({ id: 'n' + n.id, kind: 'follow', at: n.created_at, otherName: who.name, otherUsername: who.username, points: d.points || 0 });
         return;
       }
+      if (n.kind === 'event_won') {
+        items.push({ id: 'n' + n.id, kind: 'event_won', at: n.created_at, title: d.title, rank: d.rank, prize: d.prize, link: `/events/${d.eventId}` });
+        return;
+      }
       items.push({
         id: 'n' + n.id,
         kind: n.kind, // match_shared | match_answered
@@ -126,6 +131,10 @@ function buildItems(userId) {
   db.prepare('SELECT id, question, created_at FROM polls WHERE created_at > ? ORDER BY created_at DESC LIMIT ?')
     .all(since, NEW_CONTENT_LIMIT)
     .forEach((p) => items.push({ id: 'p' + p.id, kind: 'new_poll', at: p.created_at, title: p.question, link: `/polls/${p.id}` }));
+
+  db.prepare("SELECT id, title, prize_headline, published_at FROM contests WHERE status = 'published' AND published_at > ? ORDER BY published_at DESC LIMIT ?")
+    .all(since, NEW_CONTENT_LIMIT)
+    .forEach((c) => items.push({ id: 'c' + c.id, kind: 'new_event', at: c.published_at, title: c.title, prize: c.prize_headline, link: `/events/${c.id}` }));
 
   items.sort((a, b) => b.at - a.at);
   const readAt = u.notif_read_at || 0;

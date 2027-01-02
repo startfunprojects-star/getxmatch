@@ -203,6 +203,10 @@ async function writeExport(userId, out) {
       `SELECT q.title, a.score, a.total, a.created_at FROM quiz_attempts a LEFT JOIN quizzes q ON q.id = a.quiz_id
         WHERE a.user_id = ? ORDER BY a.created_at`, userId)
       .map((a) => ({ quiz: a.title, score: a.score, total: a.total, at: iso(a.created_at) })),
+    eventEntries: safeAll(
+      `SELECT c.title, e.status, e.points, e.correct, e.created_at FROM contest_entries e JOIN contests c ON c.id = e.contest_id
+        WHERE e.user_id = ? ORDER BY e.created_at`, userId)
+      .map((e) => ({ event: e.title, status: e.status, points: e.points, correct: e.correct, at: iso(e.created_at) })),
     pollVotes: safeAll(
       `SELECT p.question, v.option_index, v.created_at FROM poll_votes v LEFT JOIN polls p ON p.id = v.poll_id
         WHERE v.user_id = ? ORDER BY v.created_at`, userId)

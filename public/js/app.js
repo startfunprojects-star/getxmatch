@@ -733,10 +733,10 @@
   let pendingChatUser = null;
   // Deep-link intent from a shared profile link (/?view=<username>[&signup=1]).
   let pendingViewUser = null;
-  // The quiz or poll page a visitor came from (/?next=/quizzes/12/slug): they go
-  // back to it once signed in. Only this site's quiz and poll pages are accepted.
+  // The quiz, poll or event page a visitor came from (/?next=/quizzes/12/slug): they go
+  // back to it once signed in. Only this site's own pages of those are accepted.
   let pendingNext = null;
-  const NEXT_RE = /^\/(quizzes|polls)\/\d+(\/[^/?#\s\\]*)?(\?challenge=[\w.-]+)?$/;
+  const NEXT_RE = /^\/(quizzes|polls|events)\/\d+(\/[^/?#\s\\]*)?(\?challenge=[\w.-]+)?$/;
 
   async function openChatByUsername(username) {
     if (!username) return;
@@ -1380,6 +1380,7 @@
           <nav class="explore-nav" id="exploreNav" aria-label="Sections">
             <button data-view="highway">🌊 Highway</button>
             <button data-view="quizzes">🧠 Quizzes</button>
+            <button data-view="events">🎁 Events</button>
             <button data-view="notifications">🔔 Notifications <span class="req-badge hidden" id="notifBadge">0</span></button>
             <button data-view="requests">🤝 Requests <span class="req-badge hidden" id="reqBadge">0</span></button>
             <button type="button" class="nav-more" id="navMore" aria-expanded="false" aria-controls="navMoreList">More</button>
@@ -1494,6 +1495,7 @@
   const SECTIONS = {
     highway: ['Highway', () => renderHighway()],
     quizzes: ['Quizzes', () => renderQuizzes()],
+    events: ['Events', () => renderEvents()],
     notifications: ['Notifications', () => renderNotifications()],
     requests: ['Requests', () => renderRequests()],
     polls: ['Polls', () => renderPolls()],
@@ -8594,7 +8596,7 @@
   // you completed) plus quizzes and polls published since your last login.
   async function renderNotifications() {
     const main = openMainView('notifications', SECTIONS.notifications[0]);
-    main.appendChild(sectionShell('Notifications', 'Compatibility results from shared quizzes, and new quizzes and polls since your last login.'));
+    main.appendChild(sectionShell('Notifications', 'Results from quizzes and events, and new quizzes, polls and events since your last login.'));
     const body = main.querySelector('#sectionBody');
     let data;
     try { data = await api.get('/api/notifications'); }
@@ -8652,6 +8654,12 @@
     } else if (it.kind === 'new_quiz') {
       icon = '🧠';
       html = `New quiz: <strong>${esc(it.title)}</strong>`;
+    } else if (it.kind === 'new_event') {
+      icon = '🎁';
+      html = `New event: <strong>${esc(it.title)}</strong>${it.prize ? ` — ${esc(it.prize)}` : ''}`;
+    } else if (it.kind === 'event_won') {
+      icon = '🏆';
+      html = `You came <strong>#${it.rank}</strong> in <em>“${esc(it.title)}”</em> and won <strong>${esc(it.prize)}</strong>!`;
     } else if (it.kind === 'new_poll') {
       icon = '📊';
       html = `New poll: <strong>${esc(it.title)}</strong>`;
@@ -8866,6 +8874,54 @@
     });
     body.appendChild(grid);
     decorateSectionWithAds(main);
+  }
+
+  /* ---------- Events (prize quizzes with their own leaderboards) ---------- */
+  async function renderEvents() {
+    const main = openMainView('events', SECTIONS.events[0]);
+    main.appendChild(sectionShell('Events', 'Timed quizzes with prizes. You get one entry, and each event has its own leaderboard.'));
+    const body = main.querySelector('#sectionBody');
+    let events;
+    try { events = (await api.get('/api/contests')).events; }
+    catch (e) { body.innerHTML = `<div class="empty-main">${esc(e.message)}</div>`; return; }
+    if (!events.length) { body.innerHTML = '<div class="empty-main">No events yet. Check back soon!</div>'; return; }
+    body.innerHTML = '';
+    const grid = el('<div class="card-grid"></div>');
+    const when = (ms) => `${fmtDate(ms)}, ${fmtTime(ms)}`;
+    events.forEach((ev) => {
+      const cta = ev.phase === 'live' && !ev.myStatus ? 'Enter ↗'
+        : ev.phase === 'live' && ev.myStatus === 'active' ? 'Continue ↗'
+          : ev.phase === 'upcoming' ? 'See details ↗' : 'See leaderboard ↗';
+      const card = el(`
+        <div class="tile">
+          <span class="quiz-type">${{ live: 'Live now', upcoming: 'Coming up', ended: 'Ended' }[ev.phase]}</span>
+          <h3>${esc(ev.title)}</h3>
+          <p class="rich">${esc(ev.description || '')}</p>
+          <ul class="quiz-stats">
+            <li><span>Prize</span><strong>${esc(ev.prizeHeadline || ev.prizes[0] || '')}</strong></li>
+            <li><span>Sponsor</span><strong>${esc(ev.sponsor ? ev.sponsor.name : 'getxmatch')}</strong></li>
+            <li><span>${ev.phase === 'upcoming' ? 'Starts' : ev.phase === 'live' ? 'Ends' : 'Ended'}</span><strong>${esc(when(ev.phase === 'upcoming' ? ev.startsAt : ev.endsAt))}</strong></li>
+            <li><span>Entries</span><strong>${ev.entries}</strong></li>
+          </ul>
+          ${ev.phase === 'upcoming' ? '' : `<div class="quiz-top-h">${ev.phase === 'live' ? 'Leading now' : ev.announced ? 'Winners' : 'Provisional results'}</div><div class="quiz-top"></div>`}
+          <a class="chip-btn" href="/events/${ev.id}" target="_blank" rel="noopener">${cta}</a>
+        </div>
+      `);
+      const topBox = card.querySelector('.quiz-top');
+      if (topBox && !ev.top.length) topBox.appendChild(el('<div class="hint">No finished entries yet.</div>'));
+      if (topBox) ev.top.forEach((t) => {
+        const row = el(`<button type="button" class="quiz-top-row" title="View profile">
+          <span class="quiz-medal">${['🥇', '🥈', '🥉'][t.rank - 1]}</span>
+          <img class="avatar xs" src="${avatarUrl(t.avatar)}" alt="" />
+          <span class="quiz-top-name">${esc(t.displayName)}</span>
+          <span class="quiz-top-pts">${t.points} pts</span>
+        </button>`);
+        row.addEventListener('click', () => showProfile(t.username));
+        topBox.appendChild(row);
+      });
+      grid.appendChild(card);
+    });
+    body.appendChild(grid);
   }
 
   async function openQuiz(id) {

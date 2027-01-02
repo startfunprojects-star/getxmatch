@@ -1385,4 +1385,57 @@ db.exec(`
   if (!ccols.includes('phone')) db.exec("ALTER TABLE org_clients ADD COLUMN phone TEXT NOT NULL DEFAULT '';");
 })();
 
+// --- Events (src/contests.js): one-off prize quizzes whose questions are drawn
+// from a pool, with their own leaderboard. One entry per member; `served` is
+// the questions that member drew. Separate from admin_events, which are the
+// announcements on Recent Activity.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS contests (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    title          TEXT NOT NULL,
+    description    TEXT NOT NULL DEFAULT '',
+    rules          TEXT NOT NULL DEFAULT '',
+    pool           TEXT NOT NULL DEFAULT '[]',      -- [{prompt, options, answer}]
+    question_count INTEGER NOT NULL,                -- drawn from the pool per entry
+    points_each    INTEGER NOT NULL,
+    seconds_each   INTEGER NOT NULL,
+    negative_marks INTEGER NOT NULL DEFAULT 0,      -- per unanswered question
+    starts_at      INTEGER NOT NULL,
+    ends_at        INTEGER NOT NULL,
+    prize_headline TEXT NOT NULL DEFAULT '',
+    prizes         TEXT NOT NULL DEFAULT '[]',      -- by rank: prizes[0] = 1st
+    sponsor_name   TEXT NOT NULL DEFAULT '',
+    sponsor_about  TEXT NOT NULL DEFAULT '',
+    sponsor_url    TEXT NOT NULL DEFAULT '',
+    sponsor_logo   TEXT,
+    status         TEXT NOT NULL DEFAULT 'draft',   -- draft | published
+    published_at   INTEGER,                         -- members were told
+    announced_at   INTEGER,                         -- results are final
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS contest_entries (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    contest_id     INTEGER NOT NULL REFERENCES contests(id) ON DELETE CASCADE,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token          TEXT NOT NULL UNIQUE,
+    status         TEXT NOT NULL DEFAULT 'active',  -- active | completed | stopped
+    stop_reason    TEXT NOT NULL DEFAULT '',
+    disqualified   INTEGER NOT NULL DEFAULT 0,
+    served         TEXT NOT NULL,
+    answers        TEXT NOT NULL DEFAULT '[]',
+    q_index        INTEGER NOT NULL DEFAULT 0,
+    q_started_at   INTEGER NOT NULL,
+    points         INTEGER NOT NULL DEFAULT 0,
+    correct        INTEGER NOT NULL DEFAULT 0,
+    strikes        INTEGER NOT NULL DEFAULT 0,
+    last_strike_at INTEGER,
+    phone_strikes  INTEGER NOT NULL DEFAULT 0,
+    last_phone_at  INTEGER,
+    created_at     INTEGER NOT NULL,
+    finished_at    INTEGER,
+    UNIQUE (contest_id, user_id)
+  );
+`);
+
 module.exports = db;

@@ -734,6 +734,10 @@ router.delete('/quizzes/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------------- Events (prize quizzes) ---------------- */
+
+router.use('/contests', requireAdmin, require('./adminContests'));
+
 /* ---------------- Polls ---------------- */
 
 function normalizeOptions(raw) {

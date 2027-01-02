@@ -24,6 +24,7 @@ const ogImage = require('../ogImage');
 const { quizStats, timeLabel, fmtDuration } = require('../quizStats');
 const { typeLabel, isOpen, hasBadge, isGraded } = require('../quizTypes');
 const { categoryLabel } = require('../quizCategories');
+const contests = require('../contests');
 const { buildProfile } = require('../profileData');
 const { renderProfileQr } = require('../qrCard');
 const { optionalAuth } = require('../auth');
@@ -422,6 +423,42 @@ ${cards}`;
   sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml });
 });
 
+// Everything after the intro of an attempt: the bar, timer, warnings, question
+// form and result. Shared by quizzes and events (`noun`). The questions aren't
+// in the page: during an attempt the server sends each one as it starts
+// (public/js/attempt.js fills the fieldset), so they can't be read from the
+// page source and looked up before their timers run.
+const attemptStage = (noun, hint) => `  <div class="gx-proctor-bar" hidden><span class="gx-cam-row"><video class="gx-cam gx-cam-live" muted playsinline autoplay></video><span>Full-screen ${noun} · camera on</span></span><span class="gx-proctor-strikes"></span></div>
+  <div class="gx-step" hidden>
+    <div class="gx-step-row"><span class="gx-progress"></span><span class="gx-earned"></span><span class="gx-timer" aria-live="polite"></span></div>
+    <div class="gx-timebar"><span></span></div>
+  </div>
+  <div class="gx-proctor-warn" role="alertdialog" aria-modal="true" aria-labelledby="gxWarnTitle" hidden>
+    <div class="gx-proctor-box">
+      <h2 id="gxWarnTitle"></h2>
+      <p class="gx-proctor-msg"></p>
+      <button type="button" class="cta gx-return" hidden>Return to full screen</button>
+    </div>
+  </div>
+  <div class="gx-cam-block" role="alertdialog" aria-modal="true" aria-labelledby="gxCamTitle" hidden>
+    <div class="gx-proctor-box">
+      <h2 id="gxCamTitle">Questions hidden</h2>
+      <p class="gx-cam-msg"></p>
+      <button type="button" class="cta gx-cam-retry" hidden>Turn camera back on</button>
+    </div>
+  </div>
+  <form id="gxQuizForm" hidden>
+    <fieldset class="gx-q">
+      <legend><span class="gx-qn"></span> <span class="gx-qprompt"></span></legend>
+      <p class="gx-qmeta"></p>
+      <div class="gx-qopts"></div>
+    </fieldset>
+    <button type="submit" class="cta gx-submit">Next</button>
+  </form>
+  <p class="gx-hint">${hint}</p>
+  <div class="gx-result" hidden></div>
+  <div class="gx-note" hidden></div>`;
+
 router.get('/quizzes/:id/:slug?', optionalAuth, (req, res, next) => {
   const row = db.prepare('SELECT id, title, description, questions, negative_marks, type, category, seo, created_at, updated_at FROM quizzes WHERE id = ?').get(req.params.id);
   if (!row) return notFound(res, req.path.split('/')[1].replace(/s$/,''));
@@ -441,16 +478,6 @@ router.get('/quizzes/:id/:slug?', optionalAuth, (req, res, next) => {
   const qPoints = (q) => (Number.isInteger(q.points) && q.points > 0 ? q.points : 0);
   const totalPoints = questions.reduce((a, q) => a + qPoints(q), 0);
   const negMarks = row.negative_marks || 0;
-  // The questions aren't in the page: during an attempt the server sends each
-  // one as it starts (public/js/attempt.js fills this fieldset), so a quiz
-  // can't be read from the page source and looked up before its timers run.
-  const qHtml = `
-    <fieldset class="gx-q">
-      <legend><span class="gx-qn"></span> <span class="gx-qprompt"></span></legend>
-      <p class="gx-qmeta"></p>
-      <div class="gx-qopts"></div>
-    </fieldset>`;
-
   const seoDescriptor = resolveSeo(s, {
     canonicalPath: chk.canonical,
     title: row.title,
@@ -513,36 +540,178 @@ ${hasQuestions ? `
       ${compat && !open ? `<li>This is a compatibility quiz: when you finish, you get a link to share that stays active for 24 hours. When a signed-in member answers it, you both see your compatibility results — you earn 10 points and they earn 5.</li>` : ''}
     </ul>    </details>
   </div>
-  <div class="gx-proctor-bar" hidden><span class="gx-cam-row"><video class="gx-cam gx-cam-live" muted playsinline autoplay></video><span>Full-screen quiz · camera on</span></span><span class="gx-proctor-strikes"></span></div>
-  <div class="gx-step" hidden>
-    <div class="gx-step-row"><span class="gx-progress"></span><span class="gx-earned"></span><span class="gx-timer" aria-live="polite"></span></div>
-    <div class="gx-timebar"><span></span></div>
-  </div>
-  <div class="gx-proctor-warn" role="alertdialog" aria-modal="true" aria-labelledby="gxWarnTitle" hidden>
-    <div class="gx-proctor-box">
-      <h2 id="gxWarnTitle"></h2>
-      <p class="gx-proctor-msg"></p>
-      <button type="button" class="cta gx-return" hidden>Return to full screen</button>
-    </div>
-  </div>
-  <div class="gx-cam-block" role="alertdialog" aria-modal="true" aria-labelledby="gxCamTitle" hidden>
-    <div class="gx-proctor-box">
-      <h2 id="gxCamTitle">Quiz hidden</h2>
-      <p class="gx-cam-msg"></p>
-      <button type="button" class="cta gx-cam-retry" hidden>Turn camera back on</button>
-    </div>
-  </div>
-  <form id="gxQuizForm" hidden>
-    ${qHtml}
-    <button type="submit" class="cta gx-submit">Next</button>
-  </form>
-  <p class="gx-hint">${hint}</p>
-  <div class="gx-result" hidden></div>
-  <div class="gx-note" hidden></div>
+${attemptStage('quiz', hint)}
 </div>` : '<p class="empty">This quiz has no questions yet.</p>'}
 ${ads.slotHtml('content_inline')}
 ${hasQuestions ? '<script src="/js/camguard.js" defer></script>' : ''}
 ${ATTEMPT_SCRIPT}`;
+  sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml });
+});
+
+/* ===========================================================================
+   Events (src/contests.js): prize quizzes with their own leaderboards
+=========================================================================== */
+
+const PHASE_LABEL = { live: 'Live now', upcoming: 'Coming up', ended: 'Ended' };
+
+// Times are sent as UTC text and shown in the visitor's own time zone by
+// /js/event.js.
+function timeTag(ms) {
+  const utc = new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+  return `<time datetime="${isoDate(ms)}" data-ts="${ms}">${esc(utc)} UTC</time>`;
+}
+
+const EVENT_STYLE = `<style>
+.ev-phase { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 11px; margin: 0 0 10px; background: var(--bg3); color: var(--muted); }
+.ev-phase.live { background: #15803d; color: #fff; }
+.ev-prize { margin: 6px 0 0; font-weight: 700; color: var(--text); }
+.ev-by { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.ev-facts { list-style: none; margin: 16px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ev-facts li { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.ev-facts span { color: var(--muted); font-size: 13px; }
+.ev-prizes { list-style: none; margin: 0 0 20px; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.ev-prizes li { display: flex; gap: 14px; padding: 11px 16px; background: var(--bg2); }
+.ev-prizes li + li { border-top: 1px solid var(--border); }
+.ev-prizes b { min-width: 42px; }
+.ev-sponsor { display: flex; gap: 16px; align-items: flex-start; border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--bg2); }
+.ev-sponsor img { width: 84px; height: 84px; object-fit: contain; border-radius: 10px; background: #fff; flex: none; }
+.ev-sponsor h3, .ev-sponsor p { margin: 0 0 6px; }
+.ev-pre { white-space: pre-line; overflow-wrap: anywhere; }
+.ev-board { width: 100%; border-collapse: collapse; }
+.ev-board th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; }
+.ev-board th, .ev-board td { padding: 9px 10px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.ev-board .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev-board tr.me td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 700; }
+.ev-scroll { overflow-x: auto; }
+</style>`;
+
+const placeName = (i) => `${i + 1}${['st', 'nd', 'rd'][i] || 'th'}`;
+
+router.get('/og/event/:id.png', (req, res, next) => {
+  const c = contests.getPublished(req.params.id);
+  if (!c) return next();
+  const status = c.prize_headline || 'Prizes to win';
+  res.set('Content-Type', 'image/png');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.send(ogImage.renderCard('Event', c.title, `event:${c.id}:${c.updated_at}`, status));
+});
+
+router.get('/events', (req, res) => {
+  const items = contests.listPublished().map((c) => ({ ...contests.publicInfo(c), path: itemPath('events', c.id, c.title) }));
+  const cards = items.length
+    ? joinWithInlineAds(items.map((it) => `
+      <a class="card" href="${escAttr(it.path)}">
+        <span class="ev-phase ${it.phase}">${PHASE_LABEL[it.phase]}</span>
+        <h3>${esc(it.title)}</h3>
+        ${it.description ? `<p class="excerpt">${esc(summarize(it.description, 160))}</p>` : ''}
+        <p class="ev-prize">🎁 ${esc(it.prizeHeadline || it.prizes[0] || '')}</p>
+        ${it.sponsor ? `<p class="ev-by">Sponsored by ${esc(it.sponsor.name)}</p>` : ''}
+        <p class="ev-by">${it.phase === 'upcoming' ? `Starts ${timeTag(it.startsAt)}` : `${it.phase === 'live' ? 'Ends' : 'Ended'} ${timeTag(it.endsAt)}`} · ${it.entries} ${it.entries === 1 ? 'entry' : 'entries'}</p>
+      </a>`))
+    : '<p class="empty">No events yet. Check back soon!</p>';
+  const crumbs = [{ name: 'Home', path: '/' }, { name: 'Events', path: '/events' }];
+  const seoDescriptor = resolveSeo({}, {
+    canonicalPath: '/events',
+    title: 'Events',
+    description: `Prize quizzes on ${SITE_NAME} — answer timed questions, climb the event's own leaderboard and win.`,
+  });
+  sendWithAds(res, {
+    seoDescriptor,
+    jsonLd: [breadcrumbLd(crumbs)],
+    bodyHtml: `
+${EVENT_STYLE}
+${breadcrumbHtml(crumbs)}
+<h1>Events</h1>
+<p class="lede">Timed quizzes with prizes. Everyone gets one entry, and each event has its own leaderboard.</p>
+${cards}
+<script src="/js/event.js" defer></script>`,
+  });
+});
+
+router.get('/events/:id/:slug?', optionalAuth, (req, res) => {
+  const c = contests.getPublished(req.params.id);
+  if (!c) return notFound(res, 'event');
+  const chk = canonicalCheck('events', req, c.id, c.title);
+  if (chk.redirect) return res.redirect(302, chk.redirect);
+
+  const ev = contests.publicInfo(c);
+  const loggedIn = !!req.user;
+  const entry = loggedIn ? contests.entryOf(c.id, req.user.id) : null;
+  const backHere = encodeURIComponent(chk.canonical);
+  const crumbs = [{ name: 'Home', path: '/' }, { name: 'Events', path: '/events' }, { name: ev.title, path: chk.canonical }];
+  const seoDescriptor = resolveSeo({}, {
+    canonicalPath: chk.canonical,
+    title: ev.title,
+    description: ev.description || `Take part in ${ev.title} on ${SITE_NAME}.`,
+    image: `/og/event/${ev.id}.png`,
+    type: 'article',
+  });
+  const jsonLd = [breadcrumbLd(crumbs), {
+    '@context': 'https://schema.org', '@type': 'Event',
+    name: ev.title, description: ev.description || undefined, url: absUrl(chk.canonical),
+    startDate: isoDate(ev.startsAt), endDate: isoDate(ev.endsAt),
+    eventAttendanceMode: 'https://schema.org/OnlineEventAttendanceMode',
+    location: { '@type': 'VirtualLocation', url: absUrl(chk.canonical) },
+    sponsor: ev.sponsor ? { '@type': 'Organization', name: ev.sponsor.name, url: ev.sponsor.url || undefined } : undefined,
+  }];
+
+  const box = (html) => `<div class="gx-note" style="margin:0 0 20px">${html}</div>`;
+  const neg = ev.negativeMarks;
+  const attempt = `
+<div id="gxAttempt" class="gx-attempt" data-kind="quiz" data-event="1" data-id="${ev.id}" data-logged="${loggedIn ? 1 : 0}">
+  <div class="gx-proctor-intro">
+    <h2>Before you start</h2>
+    <ul class="gx-facts">
+      <li><strong>One entry only.</strong> You can’t retake it, so start when you have ${esc(fmtDuration(ev.questionCount * ev.secondsEach))} free.</li>
+      <li><strong>Random questions.</strong> You get ${ev.questionCount} from a larger pool, one at a time, ${esc(fmtDuration(ev.secondsEach))} each. ${neg ? `A question you leave unanswered costs ${neg} point${neg === 1 ? '' : 's'}.` : 'Wrong and unanswered questions earn nothing.'}</li>
+      <li><strong>Camera on.</strong> It checks for phones and other people on your device; nothing is recorded or uploaded. Seeing a phone ${contests.MAX_PHONE} times ends your entry.</li>
+      <li><strong>Full screen.</strong> Leaving once gives a warning. Leaving twice ends your entry, and it won’t be ranked.</li>
+      <li><strong>Ties</strong> go to whoever took less time. Anything still open when the event ends is scored as it stands.</li>
+    </ul>
+    <video class="gx-cam gx-cam-intro" muted playsinline autoplay hidden></video>
+    ${loggedIn ? '' : `<p class="gx-join"><a class="cta" href="${escAttr('/?signup=1&next=' + backHere)}">Join free to enter</a> <span>Already a member? <a href="${escAttr('/?next=' + backHere)}">Log in</a></span></p>`}
+    <button type="button" class="cta gx-start"${loggedIn ? '' : ' style="display:none"'}>${entry ? 'Continue your entry' : 'Enter in full screen'}</button>
+  </div>
+${attemptStage('event', '')}
+</div>`;
+  let action;
+  if (entry && entry.status === 'completed') action = box(`<strong>You scored ${entry.points} of ${ev.maxPoints} points.</strong> Your place is on the leaderboard below.`);
+  else if (entry && entry.status === 'stopped') action = box(`<strong>Your entry was stopped.</strong> ${esc(entry.stop_reason)}, so it isn’t ranked.`);
+  else if (ev.phase === 'live') action = attempt;
+  else if (ev.phase === 'upcoming') action = box(`<strong>Starts ${timeTag(ev.startsAt)}.</strong> ${loggedIn ? 'Come back then to enter.' : `<a href="${escAttr('/?signup=1&next=' + backHere)}">Join free</a> so you’re ready to enter.`}`);
+  else action = box('<strong>This event has ended.</strong>');
+
+  const sp = ev.sponsor;
+  const bodyHtml = `
+${EVENT_STYLE}
+${ATTEMPT_STYLE}
+${breadcrumbHtml(crumbs)}
+<span class="ev-phase ${ev.phase}">${PHASE_LABEL[ev.phase]}</span>
+<h1>${esc(ev.title)}</h1>
+${ev.description ? `<p class="lede ev-pre">${esc(ev.description)}</p>` : ''}
+<ul class="ev-facts">
+  <li><span>${ev.phase === 'upcoming' ? 'Starts' : 'Started'}</span><strong>${timeTag(ev.startsAt)}</strong></li>
+  <li><span>${ev.phase === 'ended' ? 'Ended' : 'Ends'}</span><strong>${timeTag(ev.endsAt)}</strong></li>
+  <li><span>Questions</span><strong>${ev.questionCount}</strong></li>
+  <li><span>Top score possible</span><strong>${ev.maxPoints} points</strong></li>
+</ul>
+${action}
+<h2>Prizes</h2>
+${ev.prizeHeadline ? `<p class="ev-prize">${esc(ev.prizeHeadline)}</p>` : ''}
+<ul class="ev-prizes">${ev.prizes.map((p, i) => `<li><b>${placeName(i)}</b><span>${esc(p)}</span></li>`).join('')}</ul>
+${sp ? `<h2>Sponsor</h2>
+<div class="ev-sponsor">
+  ${sp.logo ? `<img src="${escAttr(sp.logo)}" alt="${escAttr(sp.name)} logo" />` : ''}
+  <div><h3>${esc(sp.name)}</h3>
+  ${sp.about ? `<p class="ev-pre">${esc(sp.about)}</p>` : ''}
+  ${sp.url ? `<p><a href="${escAttr(sp.url)}" target="_blank" rel="sponsored nofollow noopener">Visit website</a></p>` : ''}</div>
+</div>` : ''}
+${ev.rules ? `<h2>Rules</h2><p class="ev-pre">${esc(ev.rules)}</p>` : ''}
+<h2 id="leaderboard">Leaderboard</h2>
+<div id="evBoard" data-id="${ev.id}" data-phase="${ev.phase}" data-starts="${ev.startsAt}"><p class="gx-hint">Loading…</p></div>
+${ads.slotHtml('content_inline')}
+${action === attempt ? `<script src="/js/camguard.js" defer></script>\n${ATTEMPT_SCRIPT}` : ''}
+<script src="/js/event.js" defer></script>`;
   sendWithAds(res, { seoDescriptor, jsonLd, bodyHtml });
 });
 
@@ -1147,6 +1316,9 @@ router.get('/how-it-works', (req, res) => {
 <h2>Fair-play rules for quizzes</h2>
 <p>Quizzes are proctored. Leaving full screen, switching tabs or apps, reloading the page or connecting a second screen counts as a strike. The first strike is a warning; the second stops the quiz, locks that quiz for you for 24 hours and deducts 10 points.</p>
 
+<h2>Events</h2>
+<p><a href="/events">Events</a> are timed quizzes with prizes, often backed by a sponsor. Everyone gets one entry with questions drawn at random from a pool. Each event has its own leaderboard: most points first, and ties go to the faster time. Event points don't count toward Kings &amp; Queens. Results are final once we announce them.</p>
+
 <h2>Privacy and safety</h2>
 <ul>
   <li>Your email address is never shown to other members.</li>
@@ -1157,7 +1329,7 @@ router.get('/how-it-works', (req, res) => {
 </ul>
 
 <h2>Explore before you sign up</h2>
-<p>You can browse the <a href="/highway">Highway</a>, <a href="/quizzes">quizzes</a>, <a href="/polls">community polls</a> and <a href="/blog">blog</a> without an account. When you're ready to connect, chat and earn points, joining is free.</p>`,
+<p>You can browse the <a href="/highway">Highway</a>, <a href="/quizzes">quizzes</a>, <a href="/events">events</a>, <a href="/polls">community polls</a> and <a href="/blog">blog</a> without an account. When you're ready to connect, chat and earn points, joining is free.</p>`,
     extraLd: [{
       '@context': 'https://schema.org', '@type': 'HowTo',
       name: `How to get started on ${SITE_NAME}`,
@@ -1360,6 +1532,7 @@ router.get('/sitemap.xml', (req, res) => {
 
   add('/', null, 'daily', '1.0');
   add('/quizzes', null, 'weekly', '0.8');
+  add('/events', null, 'daily', '0.8');
   add('/polls', null, 'weekly', '0.8');
   add('/blog', null, 'weekly', '0.8');
   add('/about', null, 'monthly', '0.6');
@@ -1374,6 +1547,7 @@ router.get('/sitemap.xml', (req, res) => {
   db.prepare('SELECT id, title, seo, updated_at FROM quizzes ORDER BY created_at DESC').all().forEach((r) => {
     if (notNoindex(r.seo)) add(itemPath('quizzes', r.id, parseJson(r.seo, {}).slug || r.title), r.updated_at, 'monthly', '0.7');
   });
+  contests.listPublished().forEach((c) => add(itemPath('events', c.id, c.title), c.updated_at, 'daily', '0.7'));
   db.prepare('SELECT id, question, seo, created_at FROM polls ORDER BY created_at DESC').all().forEach((r) => {
     if (notNoindex(r.seo)) add(itemPath('polls', r.id, parseJson(r.seo, {}).slug || r.question), r.created_at, 'weekly', '0.6');
   });
